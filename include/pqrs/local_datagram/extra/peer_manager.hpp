@@ -127,40 +127,45 @@ public:
 
         // The client owns these subscriptions because a callback can erase its entry.
         (void)it->second->get_client().connected.connect([this, peer_socket_file_path, weak_entry](auto&& peer_pid) {
-          if (auto e = weak_entry.lock()) {
-            e->set_connected(true);
-            e->set_verified(verify_peer_(peer_pid,
-                                         peer_socket_file_path));
-            e->flush();
-          }
-        }).release();
+                                                  if (auto e = weak_entry.lock()) {
+                                                    e->set_connected(true);
+                                                    e->set_verified(verify_peer_(peer_pid,
+                                                                                 peer_socket_file_path));
+                                                    e->flush();
+                                                  }
+                                                })
+            .release();
 
         (void)it->second->get_client().connect_failed.connect([this, peer_socket_file_path](auto&& error_code) {
-          entries_.erase(peer_socket_file_path);
-          erase_shared_secret(peer_socket_file_path);
+                                                       entries_.erase(peer_socket_file_path);
+                                                       erase_shared_secret(peer_socket_file_path);
 
-          error(peer_socket_file_path, error_code);
-        }).release();
+                                                       error(peer_socket_file_path, error_code);
+                                                     })
+            .release();
 
         (void)it->second->get_client().closed.connect([this, peer_socket_file_path] {
-          entries_.erase(peer_socket_file_path);
-          erase_shared_secret(peer_socket_file_path);
+                                               entries_.erase(peer_socket_file_path);
+                                               erase_shared_secret(peer_socket_file_path);
 
-          auto remaining_verified_peer_count = std::ranges::count_if(entries_,
-                                                                     [](const auto& pair) {
-                                                                       return pair.second->get_verified();
-                                                                     });
-          peer_closed(peer_socket_file_path,
-                      remaining_verified_peer_count);
-        }).release();
+                                               auto remaining_verified_peer_count = std::ranges::count_if(entries_,
+                                                                                                          [](const auto& pair) {
+                                                                                                            return pair.second->get_verified();
+                                                                                                          });
+                                               peer_closed(peer_socket_file_path,
+                                                           remaining_verified_peer_count);
+                                             })
+            .release();
 
         (void)it->second->get_client().warning_reported.connect([this, peer_socket_file_path](auto&& message) {
-          warning(peer_socket_file_path, message);
-        }).release();
+                                                         warning(peer_socket_file_path, message);
+                                                       })
+            .release();
 
         (void)it->second->get_client().error_occurred.connect([this, peer_socket_file_path](auto&& error_code) {
-          error(peer_socket_file_path, error_code);
-        }).release();
+                                                       error(peer_socket_file_path, error_code);
+                                                     })
+            .release();
 
         it->second->get_client().async_start();
       }

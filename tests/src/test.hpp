@@ -28,53 +28,59 @@ public:
     server_->set_reconnect_interval(reconnect_interval);
 
     (void)server_->warning_reported.connect([this](auto&& message) {
-      warning_message_ = message;
-    }).release();
+                                     warning_message_ = message;
+                                   })
+        .release();
 
     (void)server_->bound.connect([this, wait] {
-      std::cout << "server bound" << std::endl;
+                          std::cout << "server bound" << std::endl;
 
-      bound_ = true;
+                          bound_ = true;
 
-      wait->notify();
-    }).release();
+                          wait->notify();
+                        })
+        .release();
 
     (void)server_->bind_failed.connect([this, wait](auto&& error_code) {
-      std::cout << "server bind_failed" << std::endl;
+                                std::cout << "server bind_failed" << std::endl;
 
-      bound_ = false;
+                                bound_ = false;
 
-      wait->notify();
-    }).release();
+                                wait->notify();
+                              })
+        .release();
 
     (void)server_->closed.connect([this] {
-      std::cout << "server closed" << std::endl;
+                           std::cout << "server closed" << std::endl;
 
-      closed_ = true;
-    }).release();
+                           closed_ = true;
+                         })
+        .release();
 
     (void)server_->received.connect([this](auto&& buffer, auto&& sender_endpoint) {
-      using namespace boost::ut;
+                             using namespace boost::ut;
 
-      std::cout << "server received size:" << buffer->size() << std::endl;
+                             std::cout << "server received size:" << buffer->size() << std::endl;
 
-      received_count_ += buffer->size();
+                             received_count_ += buffer->size();
 
-      if (buffer->size() == 32) {
-        expect((*buffer)[0] == 10);
-        expect((*buffer)[1] == 20);
-        expect((*buffer)[2] == 30);
-      }
+                             if (buffer->size() == 32) {
+                               expect((*buffer)[0] == 10);
+                               expect((*buffer)[1] == 20);
+                               expect((*buffer)[2] == 30);
+                             }
 
-      // echo
-      if (pqrs::local_datagram::non_empty_filesystem_endpoint_path(*sender_endpoint)) {
-        server_->async_send(*buffer, sender_endpoint);
-      }
-    }).release();
+                             // echo
+                             if (pqrs::local_datagram::non_empty_filesystem_endpoint_path(*sender_endpoint)) {
+                               server_->async_send(*buffer, sender_endpoint);
+                             }
+                           })
+        .release();
 
     (void)server_->next_heartbeat_deadline_exceeded.connect([this](auto&& sender_endpoint) {
-      next_heartbeat_deadline_exceeded_counts_[sender_endpoint->path()] += 1;
-    }).release();
+                                                     next_heartbeat_deadline_exceeded_counts_[sender_endpoint->path()] += 1;
+                                                   })
+        .release();
 
     server_->async_start();
 
@@ -138,25 +144,29 @@ public:
     client_->set_reconnect_interval(reconnect_interval);
 
     (void)client_->connected.connect([this, wait](auto&& peer_pid) {
-      connected_ = true;
-      wait->notify();
-    }).release();
+                              connected_ = true;
+                              wait->notify();
+                            })
+        .release();
 
     (void)client_->connect_failed.connect([this, wait](auto&& error_code) {
-      connected_ = false;
+                                   connected_ = false;
 
-      std::cout << error_code.message() << std::endl;
+                                   std::cout << error_code.message() << std::endl;
 
-      wait->notify();
-    }).release();
+                                   wait->notify();
+                                 })
+        .release();
 
     (void)client_->closed.connect([this] {
-      closed_ = true;
-    }).release();
+                           closed_ = true;
+                         })
+        .release();
 
     (void)client_->received.connect([this](auto&& buffer, auto&& sender_endpoint) {
-      received_count_ += buffer->size();
-    }).release();
+                             received_count_ += buffer->size();
+                           })
+        .release();
 
     client_->async_start();
 

@@ -51,16 +51,18 @@ public:
               client_send_entries_);
 
           (void)client_impl_->warning_reported.connect([this](auto&& message) {
-            enqueue_to_dispatcher([this, message] {
-              warning_reported(message);
-            });
-          }).release();
+                                                enqueue_to_dispatcher([this, message] {
+                                                  warning_reported(message);
+                                                });
+                                              })
+              .release();
 
           (void)client_impl_->connected.connect([this](auto&& peer_pid) {
-            enqueue_to_dispatcher([this, peer_pid] {
-              connected(peer_pid);
-            });
-          }).release();
+                                         enqueue_to_dispatcher([this, peer_pid] {
+                                           connected(peer_pid);
+                                         });
+                                       })
+              .release();
 
           auto connect_failed_handler = [this](auto&& error_code) {
             enqueue_to_dispatcher([this, error_code] {
@@ -75,38 +77,44 @@ public:
           };
 
           (void)client_impl_->connect_failed.connect([connect_failed_handler](auto&& error_code) {
-            connect_failed_handler(error_code);
-          }).release();
+                                              connect_failed_handler(error_code);
+                                            })
+              .release();
 
           (void)client_impl_->bind_failed.connect([connect_failed_handler](auto&& error_code) {
-            connect_failed_handler(error_code);
-          }).release();
+                                           connect_failed_handler(error_code);
+                                         })
+              .release();
 
           (void)client_impl_->closed.connect([this] {
-            enqueue_to_dispatcher([this] {
-              closed();
-            });
+                                      enqueue_to_dispatcher([this] {
+                                        closed();
+                                      });
 
-            start_reconnect_timer();
-          }).release();
+                                      start_reconnect_timer();
+                                    })
+              .release();
 
           (void)client_impl_->error_occurred.connect([this](auto&& error_code) {
-            enqueue_to_dispatcher([this, error_code] {
-              error_occurred(error_code);
-            });
-          }).release();
+                                              enqueue_to_dispatcher([this, error_code] {
+                                                error_occurred(error_code);
+                                              });
+                                            })
+              .release();
 
           (void)client_impl_->received.connect([this](auto&& buffer, auto&& sender_endpoint) {
-            enqueue_to_dispatcher([this, buffer, sender_endpoint] {
-              received(buffer, sender_endpoint);
-            });
-          }).release();
+                                        enqueue_to_dispatcher([this, buffer, sender_endpoint] {
+                                          received(buffer, sender_endpoint);
+                                        });
+                                      })
+              .release();
 
           (void)client_impl_->next_heartbeat_deadline_exceeded.connect([this](auto&& sender_endpoint) {
-            enqueue_to_dispatcher([this, sender_endpoint] {
-              next_heartbeat_deadline_exceeded(sender_endpoint);
-            });
-          }).release();
+                                                                enqueue_to_dispatcher([this, sender_endpoint] {
+                                                                  next_heartbeat_deadline_exceeded(sender_endpoint);
+                                                                });
+                                                              })
+              .release();
         });
   }
 

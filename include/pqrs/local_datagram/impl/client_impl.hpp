@@ -242,14 +242,16 @@ private:
           client_socket_check_client_send_entries_);
 
       (void)client_socket_check_client_impl_->connected.connect([this](auto&& peer_pid) {
-        asio::post(io_ctx_, [this] {
-          client_socket_check_client_impl_ = nullptr;
-        });
-      }).release();
+                                                         asio::post(io_ctx_, [this] {
+                                                           client_socket_check_client_impl_ = nullptr;
+                                                         });
+                                                       })
+          .release();
 
       (void)client_socket_check_client_impl_->connect_failed.connect([this](auto&& error_code) {
-        async_close();
-      }).release();
+                                                              async_close();
+                                                            })
+          .release();
 
       size_t buffer_size = 32;
       client_socket_check_client_impl_->async_connect(client_socket_file_path,

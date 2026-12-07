@@ -34,9 +34,10 @@ void run_extra_peer_manager_test() {
 
     size_t expected_remaining_verified_peer_count = 0;
     (void)peer_manager->peer_closed.connect([&expected_remaining_verified_peer_count](auto&& peer_socket_file_path,
-                                                                                auto&& remaining_verified_peer_count) {
-      expect(expected_remaining_verified_peer_count == remaining_verified_peer_count);
-    }).release();
+                                                                                      auto&& remaining_verified_peer_count) {
+                                     expect(expected_remaining_verified_peer_count == remaining_verified_peer_count);
+                                   })
+        .release();
 
     //
     // Create server
@@ -50,13 +51,15 @@ void run_extra_peer_manager_test() {
       auto wait = pqrs::make_thread_wait();
 
       (void)server->bound.connect([wait] {
-        wait->notify();
-      }).release();
+                           wait->notify();
+                         })
+          .release();
 
       (void)server->received.connect([peer_manager](auto&& buffer, auto&& sender_endpoint) {
-        peer_manager->async_send(sender_endpoint->path(),
-                                 {42});
-      }).release();
+                              peer_manager->async_send(sender_endpoint->path(),
+                                                       {42});
+                            })
+          .release();
 
       server->async_start();
 
@@ -78,18 +81,20 @@ void run_extra_peer_manager_test() {
       int received_count = 0;
 
       (void)client->connected.connect([connected_wait](auto&& peer_pid) {
-        connected_wait->notify();
-      }).release();
+                               connected_wait->notify();
+                             })
+          .release();
 
       (void)client->received.connect([received_wait, &received_count](auto&& buffer, auto&& sender_endpoint) {
-        expect(1 == buffer->size());
-        expect(42 == (*buffer)[0]);
+                              expect(1 == buffer->size());
+                              expect(42 == (*buffer)[0]);
 
-        ++received_count;
-        if (received_count == 2) {
-          received_wait->notify();
-        }
-      }).release();
+                              ++received_count;
+                              if (received_count == 2) {
+                                received_wait->notify();
+                              }
+                            })
+          .release();
 
       client->async_start();
 

@@ -114,46 +114,52 @@ private:
     // The implementation owns these subscriptions. A callback can call close()
     // and destroy the implementation while its signal is being delivered.
     (void)server_impl_->warning_reported.connect([this](auto&& message) {
-      enqueue_to_dispatcher([this, message] {
-        warning_reported(message);
-      });
-    }).release();
+                                          enqueue_to_dispatcher([this, message] {
+                                            warning_reported(message);
+                                          });
+                                        })
+        .release();
 
     (void)server_impl_->bound.connect([this] {
-      enqueue_to_dispatcher([this] {
-        bound();
-      });
-    }).release();
+                               enqueue_to_dispatcher([this] {
+                                 bound();
+                               });
+                             })
+        .release();
 
     (void)server_impl_->bind_failed.connect([this](auto&& error_code) {
-      enqueue_to_dispatcher([this, error_code] {
-        bind_failed(error_code);
-      });
+                                     enqueue_to_dispatcher([this, error_code] {
+                                       bind_failed(error_code);
+                                     });
 
-      close();
-      start_reconnect_timer();
-    }).release();
+                                     close();
+                                     start_reconnect_timer();
+                                   })
+        .release();
 
     (void)server_impl_->closed.connect([this] {
-      enqueue_to_dispatcher([this] {
-        closed();
-      });
+                                enqueue_to_dispatcher([this] {
+                                  closed();
+                                });
 
-      close();
-      start_reconnect_timer();
-    }).release();
+                                close();
+                                start_reconnect_timer();
+                              })
+        .release();
 
     (void)server_impl_->received.connect([this](auto&& buffer, auto&& sender_endpoint) {
-      enqueue_to_dispatcher([this, buffer, sender_endpoint] {
-        received(buffer, sender_endpoint);
-      });
-    }).release();
+                                  enqueue_to_dispatcher([this, buffer, sender_endpoint] {
+                                    received(buffer, sender_endpoint);
+                                  });
+                                })
+        .release();
 
     (void)server_impl_->next_heartbeat_deadline_exceeded.connect([this](auto&& sender_endpoint) {
-      enqueue_to_dispatcher([this, sender_endpoint] {
-        next_heartbeat_deadline_exceeded(sender_endpoint);
-      });
-    }).release();
+                                                          enqueue_to_dispatcher([this, sender_endpoint] {
+                                                            next_heartbeat_deadline_exceeded(sender_endpoint);
+                                                          });
+                                                        })
+        .release();
 
     server_impl_->async_bind(server_socket_file_path_,
                              buffer_size_,

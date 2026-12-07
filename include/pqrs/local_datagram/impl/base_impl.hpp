@@ -231,17 +231,18 @@ public:
                                                                                                              next_heartbeat_deadline_ms);
                                                     // The timer owns the subscription and can be erased by its callback.
                                                     (void)t->next_heartbeat_deadline_exceeded.connect([this, generation, sender_endpoint] {
-                                                      if (generation != next_heartbeat_deadline_timers_generation_.load()) {
-                                                        return;
-                                                      }
+                                                                                               if (generation != next_heartbeat_deadline_timers_generation_.load()) {
+                                                                                                 return;
+                                                                                               }
 
-                                                      next_heartbeat_deadline_exceeded(sender_endpoint);
+                                                                                               next_heartbeat_deadline_exceeded(sender_endpoint);
 
-                                                      std::erase_if(next_heartbeat_deadline_timers_,
-                                                                    [sender_endpoint](auto&& t) {
-                                                                      return *(t->get_sender_endpoint()) == *sender_endpoint;
-                                                                    });
-                                                    }).release();
+                                                                                               std::erase_if(next_heartbeat_deadline_timers_,
+                                                                                                             [sender_endpoint](auto&& t) {
+                                                                                                               return *(t->get_sender_endpoint()) == *sender_endpoint;
+                                                                                                             });
+                                                                                             })
+                                                        .release();
                                                     next_heartbeat_deadline_timers_.push_back(t);
                                                   } else {
                                                     (*it)->set_timer(next_heartbeat_deadline_ms);

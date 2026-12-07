@@ -25,28 +25,32 @@ void run_client_test() {
       client->set_reconnect_interval(std::chrono::milliseconds(100));
 
       (void)client->connected.connect([&](auto&& peer_pid) {
-        std::cout << "client connected: " << connected_count << std::endl;
+                               std::cout << "client connected: " << connected_count << std::endl;
 
-        expect(peer_pid == getpid());
+                               expect(peer_pid == getpid());
 
-        ++connected_count;
-      }).release();
+                               ++connected_count;
+                             })
+          .release();
 
       (void)client->connect_failed.connect([&](auto&& error_code) {
-        std::cout << "client connect_failed: " << connect_failed_count << std::endl;
+                                    std::cout << "client connect_failed: " << connect_failed_count << std::endl;
 
-        ++connect_failed_count;
-      }).release();
+                                    ++connect_failed_count;
+                                  })
+          .release();
 
       (void)client->closed.connect([&] {
-        std::cout << "client closed: " << closed_count << std::endl;
+                            std::cout << "client closed: " << closed_count << std::endl;
 
-        ++closed_count;
-      }).release();
+                            ++closed_count;
+                          })
+          .release();
 
       (void)client->error_occurred.connect([&](auto&& error_code) {
-        last_error_message = error_code.message();
-      }).release();
+                                    last_error_message = error_code.message();
+                                  })
+          .release();
 
       // Create client before server
 
@@ -154,8 +158,9 @@ void run_client_test() {
                                                                    test_constants::server_buffer_size);
 
       (void)client->error_occurred.connect([&](auto&& error_code) {
-        last_error_message = error_code.message();
-      }).release();
+                                    last_error_message = error_code.message();
+                                  })
+          .release();
 
       client->async_start();
 
@@ -210,8 +215,9 @@ void run_client_test() {
                                                                    client_buffer_size);
 
       (void)client->error_occurred.connect([&](auto&& error_code) {
-        last_error_message = error_code.message();
-      }).release();
+                                    last_error_message = error_code.message();
+                                  })
+          .release();
 
       client->async_start();
 
@@ -308,8 +314,9 @@ void run_client_test() {
                                                                    test_constants::server_buffer_size);
 
       (void)client->error_occurred.connect([&](auto&& error_code) {
-        last_error_code = error_code;
-      }).release();
+                                    last_error_code = error_code;
+                                  })
+          .release();
 
       client->async_start();
 
@@ -413,16 +420,19 @@ void run_client_test() {
                                                                    test_constants::server_buffer_size);
 
       (void)client->connected.connect([&](auto&& peer_pid) {
-        ++connected_count;
-      }).release();
+                               ++connected_count;
+                             })
+          .release();
 
       (void)client->connect_failed.connect([&](auto&& error_code) {
-        ++connect_failed_count;
-      }).release();
+                                    ++connect_failed_count;
+                                  })
+          .release();
 
       (void)client->closed.connect([&] {
-        ++closed_count;
-      }).release();
+                            ++closed_count;
+                          })
+          .release();
 
       client->async_start();
 
@@ -458,16 +468,19 @@ void run_client_test() {
       });
 
       (void)client->connected.connect([&](auto&& peer_pid) {
-        ++connected_count;
-      }).release();
+                               ++connected_count;
+                             })
+          .release();
 
       (void)client->connect_failed.connect([&](auto&& error_code) {
-        ++connect_failed_count;
-      }).release();
+                                    ++connect_failed_count;
+                                  })
+          .release();
 
       (void)client->closed.connect([&] {
-        ++closed_count;
-      }).release();
+                            ++closed_count;
+                          })
+          .release();
 
       client->async_start();
 
