@@ -9,7 +9,6 @@
 #include "base_impl.hpp"
 #include "client_impl.hpp"
 #include <filesystem>
-#include <nod/nod.hpp>
 #include <pqrs/dispatcher.hpp>
 #include <unistd.h>
 
@@ -140,15 +139,15 @@ private:
           weak_dispatcher_,
           server_check_client_send_entries_);
 
-      server_check_client_impl_->connected.connect([this](auto&& peer_pid) {
+      (void)server_check_client_impl_->connected.connect([this](auto&& peer_pid) {
         asio::post(io_ctx_, [this] {
           server_check_client_impl_ = nullptr;
         });
-      });
+      }).release();
 
-      server_check_client_impl_->connect_failed.connect([this](auto&& error_code) {
+      (void)server_check_client_impl_->connect_failed.connect([this](auto&& error_code) {
         async_close();
-      });
+      }).release();
 
       size_t buffer_size = 32;
       server_check_client_impl_->async_connect(server_socket_file_path,

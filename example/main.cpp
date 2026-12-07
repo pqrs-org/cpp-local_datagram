@@ -2,6 +2,7 @@
 #include <csignal>
 #include <iostream>
 #include <pqrs/local_datagram.hpp>
+#include <pqrs/signal_slot.hpp>
 
 namespace {
 auto global_wait = pqrs::make_thread_wait();
@@ -43,26 +44,28 @@ int main() {
   server->set_server_check_interval(std::chrono::milliseconds(3000));
   server->set_reconnect_interval(std::chrono::milliseconds(1000));
 
-  server->bound.connect([] {
+  pqrs::signal_slot::scoped_connections server_connections;
+
+  server_connections.add(server->bound.connect([] {
     std::cout << "server bound" << std::endl;
-  });
-  server->bind_failed.connect([](auto&& error_code) {
+  }));
+  server_connections.add(server->bind_failed.connect([](auto&& error_code) {
     std::cout << "server bind_failed:" << error_code.message() << std::endl;
-  });
-  server->closed.connect([] {
+  }));
+  server_connections.add(server->closed.connect([] {
     std::cout << "server closed" << std::endl;
-  });
-  server->received.connect([&server](auto&& buffer, auto&& sender_endpoint) {
+  }));
+  server_connections.add(server->received.connect([&server](auto&& buffer, auto&& sender_endpoint) {
     std::cout << "server received size:" << buffer->size() << std::endl;
     output_received_data(buffer);
 
     if (pqrs::local_datagram::non_empty_filesystem_endpoint_path(*sender_endpoint)) {
       server->async_send(*buffer, sender_endpoint);
     }
-  });
-  server->next_heartbeat_deadline_exceeded.connect([](auto&& sender_endpoint) {
+  }));
+  server_connections.add(server->next_heartbeat_deadline_exceeded.connect([](auto&& sender_endpoint) {
     std::cout << "server next_heartbeat_deadline_exceeded " << *sender_endpoint << std::endl;
-  });
+  }));
 
   server->async_start();
 
@@ -77,27 +80,29 @@ int main() {
   client->set_next_heartbeat_deadline(std::chrono::milliseconds(10000));
   client->set_reconnect_interval(std::chrono::milliseconds(1000));
 
-  client->connected.connect([&client](auto&& peer_pid) {
+  pqrs::signal_slot::scoped_connections client_connections;
+
+  client_connections.add(client->connected.connect([&client](auto&& peer_pid) {
     std::cout << "client connected" << std::endl;
     std::cout << "peer_pid: " << peer_pid.value_or(-1) << std::endl;
 
     std::string s = "Type control-c to quit.";
     std::vector<uint8_t> buffer(std::begin(s), std::end(s));
     client->async_send(buffer);
-  });
-  client->connect_failed.connect([](auto&& error_code) {
+  }));
+  client_connections.add(client->connect_failed.connect([](auto&& error_code) {
     std::cout << "client connect_failed:" << error_code.message() << std::endl;
-  });
-  client->closed.connect([] {
+  }));
+  client_connections.add(client->closed.connect([] {
     std::cout << "client closed" << std::endl;
-  });
-  client->error_occurred.connect([](auto&& error_code) {
+  }));
+  client_connections.add(client->error_occurred.connect([](auto&& error_code) {
     std::cout << "client error_occurred:" << error_code.message() << std::endl;
-  });
-  client->received.connect([](auto&& buffer, auto&& sender_endpoint) {
+  }));
+  client_connections.add(client->received.connect([](auto&& buffer, auto&& sender_endpoint) {
     std::cout << "client received size:" << buffer->size() << std::endl;
     output_received_data(buffer);
-  });
+  }));
 
   client->async_start();
   {
@@ -131,6 +136,8 @@ int main() {
 
   // ============================================================
 
+  client_connections.reset();
+  server_connections.reset();
   client = nullptr;
   server = nullptr;
 

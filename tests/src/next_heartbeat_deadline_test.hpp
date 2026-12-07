@@ -97,7 +97,7 @@ void run_next_heartbeat_deadline_test() {
 
       std::shared_ptr<pqrs::local_datagram::client> client_in_server;
 
-      server->received.connect([&client_in_server, &dispatcher](auto&& buffer, auto&& sender_endpoint) {
+      (void)server->received.connect([&client_in_server, &dispatcher](auto&& buffer, auto&& sender_endpoint) {
         if (pqrs::local_datagram::non_empty_filesystem_endpoint_path(*sender_endpoint)) {
           client_in_server = std::make_shared<pqrs::local_datagram::client>(dispatcher,
                                                                             sender_endpoint->path(),
@@ -107,7 +107,7 @@ void run_next_heartbeat_deadline_test() {
           client_in_server->set_next_heartbeat_deadline(std::chrono::milliseconds(100));
           client_in_server->async_start();
         }
-      });
+      }).release();
 
       server->async_start();
 
@@ -120,7 +120,7 @@ void run_next_heartbeat_deadline_test() {
                                                                    test_constants::server_buffer_size);
       client->set_server_check_interval(std::chrono::milliseconds(500));
 
-      client->connected.connect([&client](auto&& peer_pid) {
+      (void)client->connected.connect([&client](auto&& peer_pid) {
         std::vector<uint8_t> client_buffer(32);
         client_buffer[0] = 'c';
         client_buffer[1] = 'o';
@@ -128,19 +128,19 @@ void run_next_heartbeat_deadline_test() {
         client_buffer[3] = 'n';
         client_buffer[3] = '\0';
         client->async_send(client_buffer);
-      });
+      }).release();
 
-      client->connect_failed.connect([](auto&& error_code) {
+      (void)client->connect_failed.connect([](auto&& error_code) {
         std::cout << error_code.message() << std::endl;
-      });
+      }).release();
 
       int next_heartbeat_deadline_exceeded_count = 0;
 
-      client->next_heartbeat_deadline_exceeded.connect([&next_heartbeat_deadline_exceeded_count](auto&& sender_endpoint) {
+      (void)client->next_heartbeat_deadline_exceeded.connect([&next_heartbeat_deadline_exceeded_count](auto&& sender_endpoint) {
         if (sender_endpoint->path() == test_constants::client_socket2_file_path) {
           ++next_heartbeat_deadline_exceeded_count;
         }
-      });
+      }).release();
 
       client->async_start();
 

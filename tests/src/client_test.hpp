@@ -24,29 +24,29 @@ void run_client_test() {
       client->set_server_check_interval(test_constants::server_check_interval);
       client->set_reconnect_interval(std::chrono::milliseconds(100));
 
-      client->connected.connect([&](auto&& peer_pid) {
+      (void)client->connected.connect([&](auto&& peer_pid) {
         std::cout << "client connected: " << connected_count << std::endl;
 
         expect(peer_pid == getpid());
 
         ++connected_count;
-      });
+      }).release();
 
-      client->connect_failed.connect([&](auto&& error_code) {
+      (void)client->connect_failed.connect([&](auto&& error_code) {
         std::cout << "client connect_failed: " << connect_failed_count << std::endl;
 
         ++connect_failed_count;
-      });
+      }).release();
 
-      client->closed.connect([&] {
+      (void)client->closed.connect([&] {
         std::cout << "client closed: " << closed_count << std::endl;
 
         ++closed_count;
-      });
+      }).release();
 
-      client->error_occurred.connect([&](auto&& error_code) {
+      (void)client->error_occurred.connect([&](auto&& error_code) {
         last_error_message = error_code.message();
-      });
+      }).release();
 
       // Create client before server
 
@@ -153,9 +153,9 @@ void run_client_test() {
                                                                    std::nullopt,
                                                                    test_constants::server_buffer_size);
 
-      client->error_occurred.connect([&](auto&& error_code) {
+      (void)client->error_occurred.connect([&](auto&& error_code) {
         last_error_message = error_code.message();
-      });
+      }).release();
 
       client->async_start();
 
@@ -209,9 +209,9 @@ void run_client_test() {
                                                                    std::nullopt,
                                                                    client_buffer_size);
 
-      client->error_occurred.connect([&](auto&& error_code) {
+      (void)client->error_occurred.connect([&](auto&& error_code) {
         last_error_message = error_code.message();
-      });
+      }).release();
 
       client->async_start();
 
@@ -307,9 +307,9 @@ void run_client_test() {
                                                                    std::nullopt,
                                                                    test_constants::server_buffer_size);
 
-      client->error_occurred.connect([&](auto&& error_code) {
+      (void)client->error_occurred.connect([&](auto&& error_code) {
         last_error_code = error_code;
-      });
+      }).release();
 
       client->async_start();
 
@@ -412,17 +412,17 @@ void run_client_test() {
                                                                    "/not_found/client_socket.sock",
                                                                    test_constants::server_buffer_size);
 
-      client->connected.connect([&](auto&& peer_pid) {
+      (void)client->connected.connect([&](auto&& peer_pid) {
         ++connected_count;
-      });
+      }).release();
 
-      client->connect_failed.connect([&](auto&& error_code) {
+      (void)client->connect_failed.connect([&](auto&& error_code) {
         ++connect_failed_count;
-      });
+      }).release();
 
-      client->closed.connect([&] {
+      (void)client->closed.connect([&] {
         ++closed_count;
-      });
+      }).release();
 
       client->async_start();
 
@@ -457,17 +457,17 @@ void run_client_test() {
         return test_constants::server_socket_file_path;
       });
 
-      client->connected.connect([&](auto&& peer_pid) {
+      (void)client->connected.connect([&](auto&& peer_pid) {
         ++connected_count;
-      });
+      }).release();
 
-      client->connect_failed.connect([&](auto&& error_code) {
+      (void)client->connect_failed.connect([&](auto&& error_code) {
         ++connect_failed_count;
-      });
+      }).release();
 
-      client->closed.connect([&] {
+      (void)client->closed.connect([&] {
         ++closed_count;
-      });
+      }).release();
 
       client->async_start();
 

@@ -47,10 +47,10 @@ void run_server_test() {
     auto wait = pqrs::make_thread_wait();
     bool failed = false;
 
-    server->bind_failed.connect([&](auto&& error_code) {
+    (void)server->bind_failed.connect([&](auto&& error_code) {
       failed = true;
       wait->notify();
-    });
+    }).release();
 
     server->async_start();
 
@@ -87,9 +87,9 @@ void run_server_test() {
 
       auto wait = pqrs::make_thread_wait();
 
-      server->bound.connect([&] {
+      (void)server->bound.connect([&] {
         wait->notify();
-      });
+      }).release();
 
       server->async_start();
 
@@ -287,23 +287,23 @@ void run_server_test() {
       server->set_server_check_interval(std::chrono::milliseconds(100));
       server->set_reconnect_interval(std::chrono::milliseconds(100));
 
-      server->bound.connect([&] {
+      (void)server->bound.connect([&] {
         std::cout << "server bound: " << bound_count << std::endl;
 
         ++bound_count;
-      });
+      }).release();
 
-      server->bind_failed.connect([&](auto&& error_code) {
+      (void)server->bind_failed.connect([&](auto&& error_code) {
         std::cout << "server bind_failed: " << bind_failed_count << std::endl;
 
         ++bind_failed_count;
-      });
+      }).release();
 
-      server->closed.connect([&] {
+      (void)server->closed.connect([&] {
         std::cout << "server closed: " << closed_count << std::endl;
 
         ++closed_count;
-      });
+      }).release();
 
       server->async_start();
 

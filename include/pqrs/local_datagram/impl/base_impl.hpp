@@ -15,10 +15,10 @@
 #include <cstring>
 #include <deque>
 #include <filesystem>
-#include <nod/nod.hpp>
 #include <optional>
 #include <pqrs/dispatcher.hpp>
 #include <pqrs/gsl.hpp>
+#include <pqrs/signal_slot.hpp>
 
 namespace pqrs::local_datagram::impl {
 class base_impl : public dispatcher::extra::dispatcher_client {
@@ -29,15 +29,15 @@ private:
 public:
   // Signals (invoked from the dispatcher thread)
 
-  nod::signal<void(const std::string&)> warning_reported;
-  nod::signal<void()> bound;
-  nod::signal<void(const asio::error_code&)> bind_failed;
-  nod::signal<void(not_null_shared_ptr_t<std::vector<uint8_t>>,
-                   not_null_shared_ptr_t<asio::local::datagram_protocol::endpoint> sender_endpoint)>
+  signal_slot::signal<void(const std::string&)> warning_reported;
+  signal_slot::signal<void()> bound;
+  signal_slot::signal<void(const asio::error_code&)> bind_failed;
+  signal_slot::signal<void(not_null_shared_ptr_t<std::vector<uint8_t>>,
+                           not_null_shared_ptr_t<asio::local::datagram_protocol::endpoint> sender_endpoint)>
       received;
-  nod::signal<void()> closed;
-  nod::signal<void(not_null_shared_ptr_t<asio::local::datagram_protocol::endpoint> sender_endpoint)> next_heartbeat_deadline_exceeded;
-  nod::signal<void(const asio::error_code&)> error_occurred;
+  signal_slot::signal<void()> closed;
+  signal_slot::signal<void(not_null_shared_ptr_t<asio::local::datagram_protocol::endpoint> sender_endpoint)> next_heartbeat_deadline_exceeded;
+  signal_slot::signal<void(const asio::error_code&)> error_occurred;
 
   enum class mode {
     server,
@@ -229,7 +229,8 @@ public:
                                                     auto t = std::make_shared<next_heartbeat_deadline_timer>(weak_dispatcher_,
                                                                                                              sender_endpoint,
                                                                                                              next_heartbeat_deadline_ms);
-                                                    t->next_heartbeat_deadline_exceeded.connect([this, generation, sender_endpoint] {
+                                                    // The timer owns the subscription and can be erased by its callback.
+                                                    (void)t->next_heartbeat_deadline_exceeded.connect([this, generation, sender_endpoint] {
                                                       if (generation != next_heartbeat_deadline_timers_generation_.load()) {
                                                         return;
                                                       }
@@ -240,7 +241,7 @@ public:
                                                                     [sender_endpoint](auto&& t) {
                                                                       return *(t->get_sender_endpoint()) == *sender_endpoint;
                                                                     });
-                                                    });
+                                                    }).release();
                                                     next_heartbeat_deadline_timers_.push_back(t);
                                                   } else {
                                                     (*it)->set_timer(next_heartbeat_deadline_ms);

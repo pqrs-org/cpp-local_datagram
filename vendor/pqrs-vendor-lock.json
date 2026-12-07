@@ -1,8 +1,8 @@
 [
   "asio",
   "nlohmann_json",
-  "nod",
   "pqrs_dispatcher",
   "pqrs_gsl",
+  "pqrs_signal_slot",
   "ut"
 ]

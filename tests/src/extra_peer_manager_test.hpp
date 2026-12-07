@@ -33,10 +33,10 @@ void run_extra_peer_manager_test() {
     }
 
     size_t expected_remaining_verified_peer_count = 0;
-    peer_manager->peer_closed.connect([&expected_remaining_verified_peer_count](auto&& peer_socket_file_path,
+    (void)peer_manager->peer_closed.connect([&expected_remaining_verified_peer_count](auto&& peer_socket_file_path,
                                                                                 auto&& remaining_verified_peer_count) {
       expect(expected_remaining_verified_peer_count == remaining_verified_peer_count);
-    });
+    }).release();
 
     //
     // Create server
@@ -49,14 +49,14 @@ void run_extra_peer_manager_test() {
     {
       auto wait = pqrs::make_thread_wait();
 
-      server->bound.connect([wait] {
+      (void)server->bound.connect([wait] {
         wait->notify();
-      });
+      }).release();
 
-      server->received.connect([peer_manager](auto&& buffer, auto&& sender_endpoint) {
+      (void)server->received.connect([peer_manager](auto&& buffer, auto&& sender_endpoint) {
         peer_manager->async_send(sender_endpoint->path(),
                                  {42});
-      });
+      }).release();
 
       server->async_start();
 
@@ -77,11 +77,11 @@ void run_extra_peer_manager_test() {
       auto received_wait = pqrs::make_thread_wait();
       int received_count = 0;
 
-      client->connected.connect([connected_wait](auto&& peer_pid) {
+      (void)client->connected.connect([connected_wait](auto&& peer_pid) {
         connected_wait->notify();
-      });
+      }).release();
 
-      client->received.connect([received_wait, &received_count](auto&& buffer, auto&& sender_endpoint) {
+      (void)client->received.connect([received_wait, &received_count](auto&& buffer, auto&& sender_endpoint) {
         expect(1 == buffer->size());
         expect(42 == (*buffer)[0]);
 
@@ -89,7 +89,7 @@ void run_extra_peer_manager_test() {
         if (received_count == 2) {
           received_wait->notify();
         }
-      });
+      }).release();
 
       client->async_start();
 

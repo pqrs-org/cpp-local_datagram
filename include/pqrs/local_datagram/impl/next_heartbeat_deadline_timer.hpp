@@ -9,11 +9,11 @@
 #include <algorithm>
 #include <deque>
 #include <filesystem>
-#include <nod/nod.hpp>
 #include <optional>
 #include <pqrs/dispatcher.hpp>
 #include <pqrs/dispatcher/extra/debounced_task.hpp>
 #include <pqrs/gsl.hpp>
+#include <pqrs/signal_slot.hpp>
 
 namespace pqrs::local_datagram::impl {
 class next_heartbeat_deadline_timer final : public dispatcher::extra::dispatcher_client {
@@ -26,7 +26,7 @@ public:
   // Signals (invoked from the dispatcher thread)
   //
 
-  nod::signal<void()> next_heartbeat_deadline_exceeded;
+  signal_slot::signal<void()> next_heartbeat_deadline_exceeded;
 
   //
   // Methods

@@ -8,8 +8,8 @@
 
 #include "impl/server_impl.hpp"
 #include <filesystem>
-#include <nod/nod.hpp>
 #include <pqrs/dispatcher.hpp>
+#include <pqrs/signal_slot.hpp>
 
 namespace pqrs::local_datagram {
 class server final : public dispatcher::extra::dispatcher_client {
@@ -20,14 +20,14 @@ private:
 public:
   // Signals (invoked from the dispatcher thread)
 
-  nod::signal<void(const std::string&)> warning_reported;
-  nod::signal<void()> bound;
-  nod::signal<void(const asio::error_code&)> bind_failed;
-  nod::signal<void()> closed;
-  nod::signal<void(not_null_shared_ptr_t<std::vector<uint8_t>>,
-                   not_null_shared_ptr_t<asio::local::datagram_protocol::endpoint>)>
+  signal_slot::signal<void(const std::string&)> warning_reported;
+  signal_slot::signal<void()> bound;
+  signal_slot::signal<void(const asio::error_code&)> bind_failed;
+  signal_slot::signal<void()> closed;
+  signal_slot::signal<void(not_null_shared_ptr_t<std::vector<uint8_t>>,
+                           not_null_shared_ptr_t<asio::local::datagram_protocol::endpoint>)>
       received;
-  nod::signal<void(not_null_shared_ptr_t<asio::local::datagram_protocol::endpoint> sender_endpoint)> next_heartbeat_deadline_exceeded;
+  signal_slot::signal<void(not_null_shared_ptr_t<asio::local::datagram_protocol::endpoint> sender_endpoint)> next_heartbeat_deadline_exceeded;
 
   // Methods
 
@@ -111,47 +111,49 @@ private:
     server_impl_ = std::make_unique<impl::server_impl>(weak_dispatcher_,
                                                        server_send_entries_);
 
-    server_impl_->warning_reported.connect([this](auto&& message) {
+    // The implementation owns these subscriptions. A callback can call close()
+    // and destroy the implementation while its signal is being delivered.
+    (void)server_impl_->warning_reported.connect([this](auto&& message) {
       enqueue_to_dispatcher([this, message] {
         warning_reported(message);
       });
-    });
+    }).release();
 
-    server_impl_->bound.connect([this] {
+    (void)server_impl_->bound.connect([this] {
       enqueue_to_dispatcher([this] {
         bound();
       });
-    });
+    }).release();
 
-    server_impl_->bind_failed.connect([this](auto&& error_code) {
+    (void)server_impl_->bind_failed.connect([this](auto&& error_code) {
       enqueue_to_dispatcher([this, error_code] {
         bind_failed(error_code);
       });
 
       close();
       start_reconnect_timer();
-    });
+    }).release();
 
-    server_impl_->closed.connect([this] {
+    (void)server_impl_->closed.connect([this] {
       enqueue_to_dispatcher([this] {
         closed();
       });
 
       close();
       start_reconnect_timer();
-    });
+    }).release();
 
-    server_impl_->received.connect([this](auto&& buffer, auto&& sender_endpoint) {
+    (void)server_impl_->received.connect([this](auto&& buffer, auto&& sender_endpoint) {
       enqueue_to_dispatcher([this, buffer, sender_endpoint] {
         received(buffer, sender_endpoint);
       });
-    });
+    }).release();
 
-    server_impl_->next_heartbeat_deadline_exceeded.connect([this](auto&& sender_endpoint) {
+    (void)server_impl_->next_heartbeat_deadline_exceeded.connect([this](auto&& sender_endpoint) {
       enqueue_to_dispatcher([this, sender_endpoint] {
         next_heartbeat_deadline_exceeded(sender_endpoint);
       });
-    });
+    }).release();
 
     server_impl_->async_bind(server_socket_file_path_,
                              buffer_size_,

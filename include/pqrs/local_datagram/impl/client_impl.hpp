@@ -12,9 +12,9 @@
 #include <cstring>
 #include <deque>
 #include <filesystem>
-#include <nod/nod.hpp>
 #include <optional>
 #include <pqrs/dispatcher.hpp>
+#include <pqrs/signal_slot.hpp>
 
 namespace pqrs::local_datagram::impl {
 class client_impl final : public base_impl {
@@ -25,8 +25,8 @@ private:
 public:
   // Signals (invoked from the dispatcher thread)
 
-  nod::signal<void(std::optional<pid_t> peer_pid)> connected;
-  nod::signal<void(const asio::error_code&)> connect_failed;
+  signal_slot::signal<void(std::optional<pid_t> peer_pid)> connected;
+  signal_slot::signal<void(const asio::error_code&)> connect_failed;
 
   // Methods
 
@@ -241,15 +241,15 @@ private:
           weak_dispatcher_,
           client_socket_check_client_send_entries_);
 
-      client_socket_check_client_impl_->connected.connect([this](auto&& peer_pid) {
+      (void)client_socket_check_client_impl_->connected.connect([this](auto&& peer_pid) {
         asio::post(io_ctx_, [this] {
           client_socket_check_client_impl_ = nullptr;
         });
-      });
+      }).release();
 
-      client_socket_check_client_impl_->connect_failed.connect([this](auto&& error_code) {
+      (void)client_socket_check_client_impl_->connect_failed.connect([this](auto&& error_code) {
         async_close();
-      });
+      }).release();
 
       size_t buffer_size = 32;
       client_socket_check_client_impl_->async_connect(client_socket_file_path,

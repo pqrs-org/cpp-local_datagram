@@ -2,6 +2,7 @@
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <pqrs/local_datagram.hpp>
+#include <pqrs/signal_slot.hpp>
 #include <stdlib.h>
 
 namespace extra_peer_manager_example {
@@ -46,14 +47,16 @@ void run(std::shared_ptr<pqrs::dispatcher::dispatcher> dispatcher) {
                                                                server_socket_file_path,
                                                                server_buffer_size);
 
+  pqrs::signal_slot::scoped_connections server_connections;
+
   {
     auto wait = pqrs::make_thread_wait();
 
-    server->bound.connect([wait] {
+    server_connections.add(server->bound.connect([wait] {
       wait->notify();
-    });
+    }));
 
-    server->received.connect([peer_manager](auto&& buffer, auto&& sender_endpoint) {
+    server_connections.add(server->received.connect([peer_manager](auto&& buffer, auto&& sender_endpoint) {
       try {
         std::string json_string(std::begin(*buffer), std::end(*buffer));
         auto json = nlohmann::json::parse(json_string);
@@ -105,7 +108,7 @@ void run(std::shared_ptr<pqrs::dispatcher::dispatcher> dispatcher) {
       } catch (std::exception& ex) {
         std::cerr << ex.what() << std::endl;
       }
-    });
+    }));
 
     server->async_start();
 
@@ -121,19 +124,21 @@ void run(std::shared_ptr<pqrs::dispatcher::dispatcher> dispatcher) {
                                                                client_socket_file_path,
                                                                server_buffer_size);
 
+  pqrs::signal_slot::scoped_connections client_connections;
+
   {
     auto wait = pqrs::make_thread_wait();
 
-    client->connected.connect([&client](auto&& peer_pid) {
+    client_connections.add(client->connected.connect([&client](auto&& peer_pid) {
       nlohmann::json payload({
           {"type", payload_type::handshake},
       });
       auto s = payload.dump();
       client->async_send(std::vector<uint8_t>(std::begin(s),
                                               std::end(s)));
-    });
+    }));
 
-    client->received.connect([wait, &client](auto&& buffer, auto&& sender_endpoint) {
+    client_connections.add(client->received.connect([wait, &client](auto&& buffer, auto&& sender_endpoint) {
       try {
         std::string json_string(std::begin(*buffer), std::end(*buffer));
         auto json = nlohmann::json::parse(json_string);
@@ -169,7 +174,7 @@ void run(std::shared_ptr<pqrs::dispatcher::dispatcher> dispatcher) {
         std::cerr << ex.what() << std::endl;
         wait->notify();
       }
-    });
+    }));
 
     client->async_start();
 

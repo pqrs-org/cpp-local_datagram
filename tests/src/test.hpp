@@ -27,33 +27,33 @@ public:
     server_->set_server_check_interval(test_constants::server_check_interval);
     server_->set_reconnect_interval(reconnect_interval);
 
-    server_->warning_reported.connect([this](auto&& message) {
+    (void)server_->warning_reported.connect([this](auto&& message) {
       warning_message_ = message;
-    });
+    }).release();
 
-    server_->bound.connect([this, wait] {
+    (void)server_->bound.connect([this, wait] {
       std::cout << "server bound" << std::endl;
 
       bound_ = true;
 
       wait->notify();
-    });
+    }).release();
 
-    server_->bind_failed.connect([this, wait](auto&& error_code) {
+    (void)server_->bind_failed.connect([this, wait](auto&& error_code) {
       std::cout << "server bind_failed" << std::endl;
 
       bound_ = false;
 
       wait->notify();
-    });
+    }).release();
 
-    server_->closed.connect([this] {
+    (void)server_->closed.connect([this] {
       std::cout << "server closed" << std::endl;
 
       closed_ = true;
-    });
+    }).release();
 
-    server_->received.connect([this](auto&& buffer, auto&& sender_endpoint) {
+    (void)server_->received.connect([this](auto&& buffer, auto&& sender_endpoint) {
       using namespace boost::ut;
 
       std::cout << "server received size:" << buffer->size() << std::endl;
@@ -70,11 +70,11 @@ public:
       if (pqrs::local_datagram::non_empty_filesystem_endpoint_path(*sender_endpoint)) {
         server_->async_send(*buffer, sender_endpoint);
       }
-    });
+    }).release();
 
-    server_->next_heartbeat_deadline_exceeded.connect([this](auto&& sender_endpoint) {
+    (void)server_->next_heartbeat_deadline_exceeded.connect([this](auto&& sender_endpoint) {
       next_heartbeat_deadline_exceeded_counts_[sender_endpoint->path()] += 1;
-    });
+    }).release();
 
     server_->async_start();
 
@@ -137,26 +137,26 @@ public:
     client_->set_client_socket_check_interval(test_constants::client_socket_check_interval);
     client_->set_reconnect_interval(reconnect_interval);
 
-    client_->connected.connect([this, wait](auto&& peer_pid) {
+    (void)client_->connected.connect([this, wait](auto&& peer_pid) {
       connected_ = true;
       wait->notify();
-    });
+    }).release();
 
-    client_->connect_failed.connect([this, wait](auto&& error_code) {
+    (void)client_->connect_failed.connect([this, wait](auto&& error_code) {
       connected_ = false;
 
       std::cout << error_code.message() << std::endl;
 
       wait->notify();
-    });
+    }).release();
 
-    client_->closed.connect([this] {
+    (void)client_->closed.connect([this] {
       closed_ = true;
-    });
+    }).release();
 
-    client_->received.connect([this](auto&& buffer, auto&& sender_endpoint) {
+    (void)client_->received.connect([this](auto&& buffer, auto&& sender_endpoint) {
       received_count_ += buffer->size();
-    });
+    }).release();
 
     client_->async_start();
 

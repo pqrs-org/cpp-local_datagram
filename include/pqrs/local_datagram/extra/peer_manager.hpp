@@ -7,6 +7,7 @@
 #include "../client.hpp"
 #include <algorithm>
 #include <cstdint>
+#include <pqrs/signal_slot.hpp>
 #include <thread>
 #include <unordered_map>
 
@@ -23,9 +24,9 @@ public:
   // Signals (invoked from the dispatcher thread)
   //
 
-  nod::signal<void(const std::filesystem::path& peer_socket_file_path, const std::string&)> warning;
-  nod::signal<void(const std::filesystem::path& peer_socket_file_path, const asio::error_code&)> error;
-  nod::signal<void(const std::filesystem::path& peer_socket_file_path, size_t remaining_verified_peer_count)> peer_closed;
+  signal_slot::signal<void(const std::filesystem::path& peer_socket_file_path, const std::string&)> warning;
+  signal_slot::signal<void(const std::filesystem::path& peer_socket_file_path, const asio::error_code&)> error;
+  signal_slot::signal<void(const std::filesystem::path& peer_socket_file_path, size_t remaining_verified_peer_count)> peer_closed;
 
   //
   // entry
@@ -124,23 +125,24 @@ public:
       if (inserted) {
         std::weak_ptr<entry> weak_entry = make_weak(it->second);
 
-        it->second->get_client().connected.connect([this, peer_socket_file_path, weak_entry](auto&& peer_pid) {
+        // The client owns these subscriptions because a callback can erase its entry.
+        (void)it->second->get_client().connected.connect([this, peer_socket_file_path, weak_entry](auto&& peer_pid) {
           if (auto e = weak_entry.lock()) {
             e->set_connected(true);
             e->set_verified(verify_peer_(peer_pid,
                                          peer_socket_file_path));
             e->flush();
           }
-        });
+        }).release();
 
-        it->second->get_client().connect_failed.connect([this, peer_socket_file_path](auto&& error_code) {
+        (void)it->second->get_client().connect_failed.connect([this, peer_socket_file_path](auto&& error_code) {
           entries_.erase(peer_socket_file_path);
           erase_shared_secret(peer_socket_file_path);
 
           error(peer_socket_file_path, error_code);
-        });
+        }).release();
 
-        it->second->get_client().closed.connect([this, peer_socket_file_path] {
+        (void)it->second->get_client().closed.connect([this, peer_socket_file_path] {
           entries_.erase(peer_socket_file_path);
           erase_shared_secret(peer_socket_file_path);
 
@@ -150,15 +152,15 @@ public:
                                                                      });
           peer_closed(peer_socket_file_path,
                       remaining_verified_peer_count);
-        });
+        }).release();
 
-        it->second->get_client().warning_reported.connect([this, peer_socket_file_path](auto&& message) {
+        (void)it->second->get_client().warning_reported.connect([this, peer_socket_file_path](auto&& message) {
           warning(peer_socket_file_path, message);
-        });
+        }).release();
 
-        it->second->get_client().error_occurred.connect([this, peer_socket_file_path](auto&& error_code) {
+        (void)it->second->get_client().error_occurred.connect([this, peer_socket_file_path](auto&& error_code) {
           error(peer_socket_file_path, error_code);
-        });
+        }).release();
 
         it->second->get_client().async_start();
       }
