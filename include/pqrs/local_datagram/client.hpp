@@ -50,6 +50,7 @@ public:
               weak_dispatcher_,
               client_send_entries_);
 
+          // Keep these subscriptions for the lifetime of client_impl_, across reconnects.
           (void)client_impl_->warning_reported.connect([this](auto&& message) {
                                                 enqueue_to_dispatcher([this, message] {
                                                   warning_reported(message);

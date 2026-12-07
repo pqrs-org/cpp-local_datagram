@@ -113,6 +113,7 @@ private:
 
     // The implementation owns these subscriptions. A callback can call close()
     // and destroy the implementation while its signal is being delivered.
+    // Destroying the active callback's scoped_connection in close() would abort.
     (void)server_impl_->warning_reported.connect([this](auto&& message) {
                                           enqueue_to_dispatcher([this, message] {
                                             warning_reported(message);

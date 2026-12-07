@@ -126,6 +126,7 @@ public:
         std::weak_ptr<entry> weak_entry = make_weak(it->second);
 
         // The client owns these subscriptions because a callback can erase its entry.
+        // Destroying the active callback's scoped_connection during erase would abort.
         (void)it->second->get_client().connected.connect([this, peer_socket_file_path, weak_entry](auto&& peer_pid) {
                                                   if (auto e = weak_entry.lock()) {
                                                     e->set_connected(true);

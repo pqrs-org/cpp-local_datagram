@@ -139,6 +139,7 @@ private:
           weak_dispatcher_,
           server_check_client_send_entries_);
 
+      // The check client owns these subscriptions until it is reset on the I/O thread.
       (void)server_check_client_impl_->connected.connect([this](auto&& peer_pid) {
                                                   asio::post(io_ctx_, [this] {
                                                     server_check_client_impl_ = nullptr;

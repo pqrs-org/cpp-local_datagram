@@ -230,6 +230,7 @@ public:
                                                                                                              sender_endpoint,
                                                                                                              next_heartbeat_deadline_ms);
                                                     // The timer owns the subscription and can be erased by its callback.
+                                                    // Destroying the active callback's scoped_connection during erase would abort.
                                                     (void)t->next_heartbeat_deadline_exceeded.connect([this, generation, sender_endpoint] {
                                                                                                if (generation != next_heartbeat_deadline_timers_generation_.load()) {
                                                                                                  return;
