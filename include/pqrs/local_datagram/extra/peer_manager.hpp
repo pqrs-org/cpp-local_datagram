@@ -101,10 +101,10 @@ public:
       size_t buffer_size,
       std::function<bool(std::optional<pid_t> peer_pid,
                          const std::filesystem::path& peer_socket_file_path)>
-          verify_peer = [](auto&&, auto&&) { return true; })
-      : dispatcher_client(weak_dispatcher),
-        buffer_size_(buffer_size),
-        verify_peer_(verify_peer) {
+          verify_peer = [](auto&&, auto&&) {
+            return true;
+          })
+      : dispatcher_client(weak_dispatcher), buffer_size_(buffer_size), verify_peer_(verify_peer) {
     dispatcher_client_constructor_exception_guard_.initialize();
   }
 
