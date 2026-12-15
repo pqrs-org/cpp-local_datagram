@@ -1,3 +1,4 @@
+#include <pqrs/thread_wait.hpp>
 #include "extra_peer_manager_example.hpp"
 #include <csignal>
 #include <iostream>

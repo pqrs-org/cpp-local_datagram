@@ -16,7 +16,7 @@ namespace pqrs::local_datagram::impl {
 class server_impl final : public base_impl {
 private:
   // Keep the guard first so member initialization failures also detach.
-  pqrs::dispatcher::extra::dispatcher_client_constructor_exception_guard dispatcher_client_constructor_exception_guard_{*this};
+  pqrs::dispatcher::dispatcher_client_constructor_exception_guard dispatcher_client_constructor_exception_guard_{*this};
 
 public:
   // Methods
@@ -123,6 +123,7 @@ private:
   // This method is executed in `io_ctx_thread_`.
   void stop_server_check() {
     server_check_timer_.stop();
+    check_client_subscriptions_.reset();
     server_check_client_impl_ = nullptr;
   }
 
@@ -139,18 +140,17 @@ private:
           weak_dispatcher_,
           server_check_client_send_entries_);
 
-      // The check client owns these subscriptions until it is reset on the I/O thread.
-      (void)server_check_client_impl_->connected.connect([this](auto&& peer_pid) {
-                                                  asio::post(io_ctx_, [this] {
-                                                    server_check_client_impl_ = nullptr;
-                                                  });
-                                                })
-          .release();
+      // Disconnect the check client before resetting it on the I/O thread.
+      check_client_subscriptions_.add(server_check_client_impl_->connected.connect([this](auto&& peer_pid) {
+        asio::post(io_ctx_, [this] {
+          check_client_subscriptions_.reset();
+          server_check_client_impl_ = nullptr;
+        });
+      }));
 
-      (void)server_check_client_impl_->connect_failed.connect([this](auto&& error_code) {
-                                                       async_close();
-                                                     })
-          .release();
+      check_client_subscriptions_.add(server_check_client_impl_->connect_failed.connect([this](auto&& error_code) {
+        async_close();
+      }));
 
       size_t buffer_size = 32;
       server_check_client_impl_->async_connect(server_socket_file_path,
@@ -164,6 +164,7 @@ private:
   }
 
   std::unique_ptr<client_impl> server_check_client_impl_;
+  signal_slot::scoped_connections check_client_subscriptions_;
   not_null_shared_ptr_t<std::deque<not_null_shared_ptr_t<send_entry>>> server_check_client_send_entries_;
 
   // Construct after potentially throwing members; destruction requires detach.

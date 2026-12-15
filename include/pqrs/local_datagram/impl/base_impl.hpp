@@ -21,10 +21,10 @@
 #include <pqrs/signal_slot.hpp>
 
 namespace pqrs::local_datagram::impl {
-class base_impl : public dispatcher::extra::dispatcher_client {
+class base_impl : public dispatcher::dispatcher_client {
 private:
   // Keep the guard first so member initialization failures also detach.
-  pqrs::dispatcher::extra::dispatcher_client_constructor_exception_guard dispatcher_client_constructor_exception_guard_{*this};
+  pqrs::dispatcher::dispatcher_client_constructor_exception_guard dispatcher_client_constructor_exception_guard_{*this};
 
 public:
   // Signals (invoked from the dispatcher thread)
@@ -226,24 +226,21 @@ public:
                                                         return *(t->get_sender_endpoint()) == *sender_endpoint;
                                                       });
                                                   if (it == std::end(next_heartbeat_deadline_timers_)) {
-                                                    auto t = std::make_shared<next_heartbeat_deadline_timer>(weak_dispatcher_,
-                                                                                                             sender_endpoint,
-                                                                                                             next_heartbeat_deadline_ms);
-                                                    // The timer owns the subscription and can be erased by its callback.
-                                                    // Destroying the active callback's scoped_connection during erase would abort.
-                                                    (void)t->next_heartbeat_deadline_exceeded.connect([this, generation, sender_endpoint] {
-                                                                                               if (generation != next_heartbeat_deadline_timers_generation_.load()) {
-                                                                                                 return;
-                                                                                               }
+                                                    auto t = std::make_shared<next_heartbeat_deadline_timer>(
+                                                        weak_dispatcher_,
+                                                        sender_endpoint,
+                                                        next_heartbeat_deadline_ms,
+                                                        [this, generation, sender_endpoint] {
+                                                          if (generation != next_heartbeat_deadline_timers_generation_.load()) {
+                                                            return;
+                                                          }
 
-                                                                                               next_heartbeat_deadline_exceeded(sender_endpoint);
+                                                          next_heartbeat_deadline_exceeded(sender_endpoint);
 
-                                                                                               std::erase_if(next_heartbeat_deadline_timers_,
-                                                                                                             [sender_endpoint](auto&& t) {
-                                                                                                               return *(t->get_sender_endpoint()) == *sender_endpoint;
-                                                                                                             });
-                                                                                             })
-                                                        .release();
+                                                          std::erase_if(next_heartbeat_deadline_timers_, [sender_endpoint](auto&& timer) {
+                                                            return *(timer->get_sender_endpoint()) == *sender_endpoint;
+                                                          });
+                                                        });
                                                     next_heartbeat_deadline_timers_.push_back(t);
                                                   } else {
                                                     (*it)->set_timer(next_heartbeat_deadline_ms);

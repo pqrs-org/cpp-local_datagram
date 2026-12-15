@@ -1,5 +1,6 @@
 #include "test.hpp"
 #include <boost/ut.hpp>
+#include <pqrs/thread_wait.hpp>
 
 void run_extra_peer_manager_test() {
   using namespace boost::ut;
@@ -8,6 +9,7 @@ void run_extra_peer_manager_test() {
   "peer_manager_test"_test = [] {
     auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
     auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
+    pqrs::signal_slot::scoped_connections subscriptions;
 
     auto peer_manager = std::make_shared<pqrs::local_datagram::extra::peer_manager>(
         dispatcher,
@@ -33,11 +35,10 @@ void run_extra_peer_manager_test() {
     }
 
     size_t expected_remaining_verified_peer_count = 0;
-    (void)peer_manager->peer_closed.connect([&expected_remaining_verified_peer_count](auto&& peer_socket_file_path,
-                                                                                      auto&& remaining_verified_peer_count) {
-                                     expect(expected_remaining_verified_peer_count == remaining_verified_peer_count);
-                                   })
-        .release();
+    subscriptions.add(peer_manager->peer_closed.connect([&expected_remaining_verified_peer_count](auto&& peer_socket_file_path,
+                                                                                                  auto&& remaining_verified_peer_count) {
+      expect(expected_remaining_verified_peer_count == remaining_verified_peer_count);
+    }));
 
     //
     // Create server
@@ -50,16 +51,14 @@ void run_extra_peer_manager_test() {
     {
       auto wait = pqrs::make_thread_wait();
 
-      (void)server->bound.connect([wait] {
-                           wait->notify();
-                         })
-          .release();
+      subscriptions.add(server->bound.connect([wait] {
+        wait->notify();
+      }));
 
-      (void)server->received.connect([peer_manager](auto&& buffer, auto&& sender_endpoint) {
-                              peer_manager->async_send(sender_endpoint->path(),
-                                                       {42});
-                            })
-          .release();
+      subscriptions.add(server->received.connect([peer_manager](auto&& buffer, auto&& sender_endpoint) {
+        peer_manager->async_send(sender_endpoint->path(),
+                                 {42});
+      }));
 
       server->async_start();
 
@@ -80,21 +79,19 @@ void run_extra_peer_manager_test() {
       auto received_wait = pqrs::make_thread_wait();
       int received_count = 0;
 
-      (void)client->connected.connect([connected_wait](auto&& peer_pid) {
-                               connected_wait->notify();
-                             })
-          .release();
+      subscriptions.add(client->connected.connect([connected_wait](auto&& peer_pid) {
+        connected_wait->notify();
+      }));
 
-      (void)client->received.connect([received_wait, &received_count](auto&& buffer, auto&& sender_endpoint) {
-                              expect(1 == buffer->size());
-                              expect(42 == (*buffer)[0]);
+      subscriptions.add(client->received.connect([received_wait, &received_count](auto&& buffer, auto&& sender_endpoint) {
+        expect(1 == buffer->size());
+        expect(42 == (*buffer)[0]);
 
-                              ++received_count;
-                              if (received_count == 2) {
-                                received_wait->notify();
-                              }
-                            })
-          .release();
+        ++received_count;
+        if (received_count == 2) {
+          received_wait->notify();
+        }
+      }));
 
       client->async_start();
 
@@ -112,6 +109,7 @@ void run_extra_peer_manager_test() {
     server = nullptr;
     peer_manager = nullptr;
 
+    subscriptions.reset();
     dispatcher->terminate();
     dispatcher = nullptr;
   };

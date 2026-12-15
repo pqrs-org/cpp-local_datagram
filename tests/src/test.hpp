@@ -3,6 +3,7 @@
 #include <boost/ut.hpp>
 #include <iostream>
 #include <pqrs/local_datagram.hpp>
+#include <pqrs/thread_wait.hpp>
 
 namespace test_constants {
 const std::filesystem::path server_socket_file_path("tmp/server.sock");
@@ -27,60 +28,54 @@ public:
     server_->set_server_check_interval(test_constants::server_check_interval);
     server_->set_reconnect_interval(reconnect_interval);
 
-    (void)server_->warning_reported.connect([this](auto&& message) {
-                                     warning_message_ = message;
-                                   })
-        .release();
+    subscriptions_.add(server_->warning_reported.connect([this](auto&& message) {
+      warning_message_ = message;
+    }));
 
-    (void)server_->bound.connect([this, wait] {
-                          std::cout << "server bound" << std::endl;
+    subscriptions_.add(server_->bound.connect([this, wait] {
+      std::cout << "server bound" << std::endl;
 
-                          bound_ = true;
+      bound_ = true;
 
-                          wait->notify();
-                        })
-        .release();
+      wait->notify();
+    }));
 
-    (void)server_->bind_failed.connect([this, wait](auto&& error_code) {
-                                std::cout << "server bind_failed" << std::endl;
+    subscriptions_.add(server_->bind_failed.connect([this, wait](auto&& error_code) {
+      std::cout << "server bind_failed" << std::endl;
 
-                                bound_ = false;
+      bound_ = false;
 
-                                wait->notify();
-                              })
-        .release();
+      wait->notify();
+    }));
 
-    (void)server_->closed.connect([this] {
-                           std::cout << "server closed" << std::endl;
+    subscriptions_.add(server_->closed.connect([this] {
+      std::cout << "server closed" << std::endl;
 
-                           closed_ = true;
-                         })
-        .release();
+      closed_ = true;
+    }));
 
-    (void)server_->received.connect([this](auto&& buffer, auto&& sender_endpoint) {
-                             using namespace boost::ut;
+    subscriptions_.add(server_->received.connect([this](auto&& buffer, auto&& sender_endpoint) {
+      using namespace boost::ut;
 
-                             std::cout << "server received size:" << buffer->size() << std::endl;
+      std::cout << "server received size:" << buffer->size() << std::endl;
 
-                             received_count_ += buffer->size();
+      received_count_ += buffer->size();
 
-                             if (buffer->size() == 32) {
-                               expect((*buffer)[0] == 10);
-                               expect((*buffer)[1] == 20);
-                               expect((*buffer)[2] == 30);
-                             }
+      if (buffer->size() == 32) {
+        expect((*buffer)[0] == 10);
+        expect((*buffer)[1] == 20);
+        expect((*buffer)[2] == 30);
+      }
 
-                             // echo
-                             if (pqrs::local_datagram::non_empty_filesystem_endpoint_path(*sender_endpoint)) {
-                               server_->async_send(*buffer, sender_endpoint);
-                             }
-                           })
-        .release();
+      // echo
+      if (pqrs::local_datagram::non_empty_filesystem_endpoint_path(*sender_endpoint)) {
+        server_->async_send(*buffer, sender_endpoint);
+      }
+    }));
 
-    (void)server_->next_heartbeat_deadline_exceeded.connect([this](auto&& sender_endpoint) {
-                                                     next_heartbeat_deadline_exceeded_counts_[sender_endpoint->path()] += 1;
-                                                   })
-        .release();
+    subscriptions_.add(server_->next_heartbeat_deadline_exceeded.connect([this](auto&& sender_endpoint) {
+      next_heartbeat_deadline_exceeded_counts_[sender_endpoint->path()] += 1;
+    }));
 
     server_->async_start();
 
@@ -90,6 +85,7 @@ public:
   ~test_server() {
     std::cout << "~test_server" << std::endl;
 
+    subscriptions_.reset();
     server_ = nullptr;
   }
 
@@ -118,6 +114,7 @@ private:
   bool closed_{false};
   size_t received_count_{0};
   std::unique_ptr<pqrs::local_datagram::server> server_;
+  pqrs::signal_slot::scoped_connections subscriptions_;
   std::unordered_map<std::string, int> next_heartbeat_deadline_exceeded_counts_;
   std::string warning_message_;
 };
@@ -143,30 +140,26 @@ public:
     client_->set_client_socket_check_interval(test_constants::client_socket_check_interval);
     client_->set_reconnect_interval(reconnect_interval);
 
-    (void)client_->connected.connect([this, wait](auto&& peer_pid) {
-                              connected_ = true;
-                              wait->notify();
-                            })
-        .release();
+    subscriptions_.add(client_->connected.connect([this, wait](auto&& peer_pid) {
+      connected_ = true;
+      wait->notify();
+    }));
 
-    (void)client_->connect_failed.connect([this, wait](auto&& error_code) {
-                                   connected_ = false;
+    subscriptions_.add(client_->connect_failed.connect([this, wait](auto&& error_code) {
+      connected_ = false;
 
-                                   std::cout << error_code.message() << std::endl;
+      std::cout << error_code.message() << std::endl;
 
-                                   wait->notify();
-                                 })
-        .release();
+      wait->notify();
+    }));
 
-    (void)client_->closed.connect([this] {
-                           closed_ = true;
-                         })
-        .release();
+    subscriptions_.add(client_->closed.connect([this] {
+      closed_ = true;
+    }));
 
-    (void)client_->received.connect([this](auto&& buffer, auto&& sender_endpoint) {
-                             received_count_ += buffer->size();
-                           })
-        .release();
+    subscriptions_.add(client_->received.connect([this](auto&& buffer, auto&& sender_endpoint) {
+      received_count_ += buffer->size();
+    }));
 
     client_->async_start();
 
@@ -176,6 +169,7 @@ public:
   ~test_client() {
     std::cout << "~test_client" << std::endl;
 
+    subscriptions_.reset();
     client_ = nullptr;
   }
 
@@ -210,4 +204,5 @@ private:
   bool closed_{false};
   size_t received_count_{0};
   std::unique_ptr<pqrs::local_datagram::client> client_;
+  pqrs::signal_slot::scoped_connections subscriptions_;
 };

@@ -9,34 +9,31 @@
 #include <algorithm>
 #include <deque>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <pqrs/dispatcher.hpp>
 #include <pqrs/dispatcher/extra/debounced_task.hpp>
 #include <pqrs/gsl.hpp>
-#include <pqrs/signal_slot.hpp>
+#include <utility>
 
 namespace pqrs::local_datagram::impl {
-class next_heartbeat_deadline_timer final : public dispatcher::extra::dispatcher_client {
+class next_heartbeat_deadline_timer final : public dispatcher::dispatcher_client {
 private:
   // Keep the guard first so member initialization failures also detach.
-  pqrs::dispatcher::extra::dispatcher_client_constructor_exception_guard dispatcher_client_constructor_exception_guard_{*this};
+  pqrs::dispatcher::dispatcher_client_constructor_exception_guard dispatcher_client_constructor_exception_guard_{*this};
 
 public:
-  //
-  // Signals (invoked from the dispatcher thread)
-  //
-
-  signal_slot::signal<void()> next_heartbeat_deadline_exceeded;
-
   //
   // Methods
   //
 
   next_heartbeat_deadline_timer(std::weak_ptr<dispatcher::dispatcher> weak_dispatcher,
                                 not_null_shared_ptr_t<asio::local::datagram_protocol::endpoint> sender_endpoint,
-                                std::chrono::milliseconds deadline)
+                                std::chrono::milliseconds deadline,
+                                std::function<void()> on_deadline)
       : dispatcher_client(weak_dispatcher),
         sender_endpoint_(sender_endpoint),
+        on_deadline_(std::move(on_deadline)),
         task_(*this) {
     dispatcher_client_constructor_exception_guard_.initialize(
         [&] {
@@ -56,13 +53,18 @@ public:
   void set_timer(std::chrono::milliseconds deadline) {
     task_.debounce_after(
         [this] {
-          next_heartbeat_deadline_exceeded();
+          // The callback may erase and destroy this timer.
+          auto on_deadline = std::exchange(on_deadline_, {});
+          if (on_deadline) {
+            on_deadline();
+          }
         },
         deadline);
   }
 
 private:
   not_null_shared_ptr_t<asio::local::datagram_protocol::endpoint> sender_endpoint_;
+  std::function<void()> on_deadline_;
 
   // Construct after potentially throwing members; destruction requires detach.
   dispatcher::extra::debounced_task task_;

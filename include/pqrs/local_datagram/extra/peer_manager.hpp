@@ -14,10 +14,10 @@
 namespace pqrs::local_datagram::extra {
 
 // Designed to manage peer clients on the server and send responses.
-class peer_manager final : public dispatcher::extra::dispatcher_client {
+class peer_manager final : public dispatcher::dispatcher_client {
 private:
   // Keep the guard first so member initialization failures also detach.
-  pqrs::dispatcher::extra::dispatcher_client_constructor_exception_guard dispatcher_client_constructor_exception_guard_{*this};
+  pqrs::dispatcher::dispatcher_client_constructor_exception_guard dispatcher_client_constructor_exception_guard_{*this};
 
 public:
   //
@@ -47,6 +47,10 @@ public:
 
     [[nodiscard]] client& get_client() {
       return client_;
+    }
+
+    void add_subscription(signal_slot::scoped_connection subscription) {
+      subscriptions_.add(std::move(subscription));
     }
 
     void set_connected(bool value) {
@@ -89,6 +93,7 @@ public:
 
   private:
     client client_;
+    signal_slot::scoped_connections subscriptions_;
     bool connected_{false};
     bool verified_{false};
     std::vector<std::vector<uint8_t>> queue_;
@@ -125,48 +130,57 @@ public:
       if (inserted) {
         std::weak_ptr<entry> weak_entry = make_weak(it->second);
 
-        // The client owns these subscriptions because a callback can erase its entry.
-        // Destroying the active callback's scoped_connection during erase would abort.
-        (void)it->second->get_client().connected.connect([this, peer_socket_file_path, weak_entry](auto&& peer_pid) {
-                                                  if (auto e = weak_entry.lock()) {
-                                                    e->set_connected(true);
-                                                    e->set_verified(verify_peer_(peer_pid,
-                                                                                 peer_socket_file_path));
-                                                    e->flush();
-                                                  }
-                                                })
-            .release();
+        // Each entry owns its subscriptions. Removal is queued after signal
+        // delivery so its active connection is never destroyed in its callback.
+        it->second->add_subscription(it->second->get_client().connected.connect([this, peer_socket_file_path, weak_entry](auto&& peer_pid) {
+          if (auto e = weak_entry.lock()) {
+            e->set_connected(true);
+            e->set_verified(verify_peer_(peer_pid,
+                                         peer_socket_file_path));
+            e->flush();
+          }
+        }));
 
-        (void)it->second->get_client().connect_failed.connect([this, peer_socket_file_path](auto&& error_code) {
-                                                       entries_.erase(peer_socket_file_path);
-                                                       erase_shared_secret(peer_socket_file_path);
+        it->second->add_subscription(it->second->get_client().connect_failed.connect([this, peer_socket_file_path, weak_entry](auto&& error_code) {
+          enqueue_to_dispatcher([this, peer_socket_file_path, weak_entry, error_code] {
+            if (auto e = weak_entry.lock()) {
+              if (auto it = entries_.find(peer_socket_file_path);
+                  it != entries_.end() && it->second.get() == e) {
+                entries_.erase(it);
+                erase_shared_secret(peer_socket_file_path);
+                error(peer_socket_file_path, error_code);
+              }
+            }
+          });
+        }));
 
-                                                       error(peer_socket_file_path, error_code);
-                                                     })
-            .release();
+        it->second->add_subscription(it->second->get_client().closed.connect([this, peer_socket_file_path, weak_entry] {
+          enqueue_to_dispatcher([this, peer_socket_file_path, weak_entry] {
+            if (auto e = weak_entry.lock()) {
+              if (auto it = entries_.find(peer_socket_file_path);
+                  it != entries_.end() && it->second.get() == e) {
+                entries_.erase(it);
+                erase_shared_secret(peer_socket_file_path);
+                auto remaining_verified_peer_count = std::ranges::count_if(entries_, [](const auto& pair) {
+                  return pair.second->get_verified();
+                });
+                peer_closed(peer_socket_file_path, remaining_verified_peer_count);
+              }
+            }
+          });
+        }));
 
-        (void)it->second->get_client().closed.connect([this, peer_socket_file_path] {
-                                               entries_.erase(peer_socket_file_path);
-                                               erase_shared_secret(peer_socket_file_path);
+        it->second->add_subscription(it->second->get_client().warning_reported.connect([this, peer_socket_file_path](auto&& message) {
+          enqueue_to_dispatcher([this, peer_socket_file_path, message] {
+            warning(peer_socket_file_path, message);
+          });
+        }));
 
-                                               auto remaining_verified_peer_count = std::ranges::count_if(entries_,
-                                                                                                          [](const auto& pair) {
-                                                                                                            return pair.second->get_verified();
-                                                                                                          });
-                                               peer_closed(peer_socket_file_path,
-                                                           remaining_verified_peer_count);
-                                             })
-            .release();
-
-        (void)it->second->get_client().warning_reported.connect([this, peer_socket_file_path](auto&& message) {
-                                                         warning(peer_socket_file_path, message);
-                                                       })
-            .release();
-
-        (void)it->second->get_client().error_occurred.connect([this, peer_socket_file_path](auto&& error_code) {
-                                                       error(peer_socket_file_path, error_code);
-                                                     })
-            .release();
+        it->second->add_subscription(it->second->get_client().error_occurred.connect([this, peer_socket_file_path](auto&& error_code) {
+          enqueue_to_dispatcher([this, peer_socket_file_path, error_code] {
+            error(peer_socket_file_path, error_code);
+          });
+        }));
 
         it->second->get_client().async_start();
       }

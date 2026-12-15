@@ -10,6 +10,7 @@ void run_client_test() {
 
     auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
     auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
+    pqrs::signal_slot::scoped_connections subscriptions;
 
     {
       size_t connected_count = 0;
@@ -24,33 +25,29 @@ void run_client_test() {
       client->set_server_check_interval(test_constants::server_check_interval);
       client->set_reconnect_interval(std::chrono::milliseconds(100));
 
-      (void)client->connected.connect([&](auto&& peer_pid) {
-                               std::cout << "client connected: " << connected_count << std::endl;
+      subscriptions.add(client->connected.connect([&](auto&& peer_pid) {
+        std::cout << "client connected: " << connected_count << std::endl;
 
-                               expect(peer_pid == getpid());
+        expect(peer_pid == getpid());
 
-                               ++connected_count;
-                             })
-          .release();
+        ++connected_count;
+      }));
 
-      (void)client->connect_failed.connect([&](auto&& error_code) {
-                                    std::cout << "client connect_failed: " << connect_failed_count << std::endl;
+      subscriptions.add(client->connect_failed.connect([&](auto&& error_code) {
+        std::cout << "client connect_failed: " << connect_failed_count << std::endl;
 
-                                    ++connect_failed_count;
-                                  })
-          .release();
+        ++connect_failed_count;
+      }));
 
-      (void)client->closed.connect([&] {
-                            std::cout << "client closed: " << closed_count << std::endl;
+      subscriptions.add(client->closed.connect([&] {
+        std::cout << "client closed: " << closed_count << std::endl;
 
-                            ++closed_count;
-                          })
-          .release();
+        ++closed_count;
+      }));
 
-      (void)client->error_occurred.connect([&](auto&& error_code) {
-                                    last_error_message = error_code.message();
-                                  })
-          .release();
+      subscriptions.add(client->error_occurred.connect([&](auto&& error_code) {
+        last_error_message = error_code.message();
+      }));
 
       // Create client before server
 
@@ -136,6 +133,7 @@ void run_client_test() {
       }
     }
 
+    subscriptions.reset();
     dispatcher->terminate();
     dispatcher = nullptr;
   };
@@ -145,6 +143,7 @@ void run_client_test() {
 
     auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
     auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
+    pqrs::signal_slot::scoped_connections subscriptions;
 
     {
       auto server = std::make_unique<test_server>(dispatcher,
@@ -157,10 +156,9 @@ void run_client_test() {
                                                                    std::nullopt,
                                                                    test_constants::server_buffer_size);
 
-      (void)client->error_occurred.connect([&](auto&& error_code) {
-                                    last_error_message = error_code.message();
-                                  })
-          .release();
+      subscriptions.add(client->error_occurred.connect([&](auto&& error_code) {
+        last_error_message = error_code.message();
+      }));
 
       client->async_start();
 
@@ -214,10 +212,9 @@ void run_client_test() {
                                                                    std::nullopt,
                                                                    client_buffer_size);
 
-      (void)client->error_occurred.connect([&](auto&& error_code) {
-                                    last_error_message = error_code.message();
-                                  })
-          .release();
+      subscriptions.add(client->error_occurred.connect([&](auto&& error_code) {
+        last_error_message = error_code.message();
+      }));
 
       client->async_start();
 
@@ -258,6 +255,7 @@ void run_client_test() {
       }
     }
 
+    subscriptions.reset();
     dispatcher->terminate();
     dispatcher = nullptr;
   };
@@ -267,6 +265,7 @@ void run_client_test() {
 
     auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
     auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
+    pqrs::signal_slot::scoped_connections subscriptions;
 
     //
     // async_send after client is stopped
@@ -313,10 +312,9 @@ void run_client_test() {
                                                                    std::nullopt,
                                                                    test_constants::server_buffer_size);
 
-      (void)client->error_occurred.connect([&](auto&& error_code) {
-                                    last_error_code = error_code;
-                                  })
-          .release();
+      subscriptions.add(client->error_occurred.connect([&](auto&& error_code) {
+        last_error_code = error_code;
+      }));
 
       client->async_start();
 
@@ -334,6 +332,7 @@ void run_client_test() {
       expect(last_error_code == asio::error::message_size);
     }
 
+    subscriptions.reset();
     dispatcher->terminate();
     dispatcher = nullptr;
   };
@@ -343,6 +342,7 @@ void run_client_test() {
 
     auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
     auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
+    pqrs::signal_slot::scoped_connections subscriptions;
 
     {
       auto server = std::make_unique<test_server>(dispatcher,
@@ -363,6 +363,7 @@ void run_client_test() {
       expect(client->get_received_count() == 32 * 1000);
     }
 
+    subscriptions.reset();
     dispatcher->terminate();
     dispatcher = nullptr;
   };
@@ -372,6 +373,7 @@ void run_client_test() {
 
     auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
     auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
+    pqrs::signal_slot::scoped_connections subscriptions;
 
     {
       auto server = std::make_unique<test_server>(dispatcher,
@@ -401,6 +403,7 @@ void run_client_test() {
       expect(client->get_closed() == true);
     }
 
+    subscriptions.reset();
     dispatcher->terminate();
     dispatcher = nullptr;
   };
@@ -408,6 +411,7 @@ void run_client_test() {
   "local_datagram::client bind_failed"_test = [] {
     auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
     auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
+    pqrs::signal_slot::scoped_connections subscriptions;
 
     {
       size_t connected_count = 0;
@@ -419,20 +423,17 @@ void run_client_test() {
                                                                    "/not_found/client_socket.sock",
                                                                    test_constants::server_buffer_size);
 
-      (void)client->connected.connect([&](auto&& peer_pid) {
-                               ++connected_count;
-                             })
-          .release();
+      subscriptions.add(client->connected.connect([&](auto&& peer_pid) {
+        ++connected_count;
+      }));
 
-      (void)client->connect_failed.connect([&](auto&& error_code) {
-                                    ++connect_failed_count;
-                                  })
-          .release();
+      subscriptions.add(client->connect_failed.connect([&](auto&& error_code) {
+        ++connect_failed_count;
+      }));
 
-      (void)client->closed.connect([&] {
-                            ++closed_count;
-                          })
-          .release();
+      subscriptions.add(client->closed.connect([&] {
+        ++closed_count;
+      }));
 
       client->async_start();
 
@@ -443,6 +444,7 @@ void run_client_test() {
       expect(closed_count == 0);
     }
 
+    subscriptions.reset();
     dispatcher->terminate();
     dispatcher = nullptr;
   };
@@ -450,6 +452,7 @@ void run_client_test() {
   "local_datagram::client::server_socket_file_path_resolver"_test = [] {
     auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
     auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
+    pqrs::signal_slot::scoped_connections subscriptions;
 
     {
       size_t connected_count = 0;
@@ -467,20 +470,17 @@ void run_client_test() {
         return test_constants::server_socket_file_path;
       });
 
-      (void)client->connected.connect([&](auto&& peer_pid) {
-                               ++connected_count;
-                             })
-          .release();
+      subscriptions.add(client->connected.connect([&](auto&& peer_pid) {
+        ++connected_count;
+      }));
 
-      (void)client->connect_failed.connect([&](auto&& error_code) {
-                                    ++connect_failed_count;
-                                  })
-          .release();
+      subscriptions.add(client->connect_failed.connect([&](auto&& error_code) {
+        ++connect_failed_count;
+      }));
 
-      (void)client->closed.connect([&] {
-                            ++closed_count;
-                          })
-          .release();
+      subscriptions.add(client->closed.connect([&] {
+        ++closed_count;
+      }));
 
       client->async_start();
 
@@ -491,6 +491,7 @@ void run_client_test() {
       expect(closed_count == 0);
     }
 
+    subscriptions.reset();
     dispatcher->terminate();
     dispatcher = nullptr;
   };

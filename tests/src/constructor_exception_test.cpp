@@ -78,7 +78,7 @@ int main() {
   });
   // Exercise constructor-body failure while a debounced_task already exists.
   passed &= check_constructor("next_heartbeat_deadline_timer", [&] {
-    return std::make_unique<pqrs::local_datagram::impl::next_heartbeat_deadline_timer>(dispatcher, endpoint, std::chrono::hours(1));
+    return std::make_unique<pqrs::local_datagram::impl::next_heartbeat_deadline_timer>(dispatcher, endpoint, std::chrono::hours(1), [] {});
   });
   return passed ? 0 : 1;
 }

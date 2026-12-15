@@ -12,10 +12,10 @@
 #include <pqrs/signal_slot.hpp>
 
 namespace pqrs::local_datagram {
-class server final : public dispatcher::extra::dispatcher_client {
+class server final : public dispatcher::dispatcher_client {
 private:
   // Keep the guard first so member initialization failures also detach.
-  pqrs::dispatcher::extra::dispatcher_client_constructor_exception_guard dispatcher_client_constructor_exception_guard_{*this};
+  pqrs::dispatcher::dispatcher_client_constructor_exception_guard dispatcher_client_constructor_exception_guard_{*this};
 
 public:
   // Signals (invoked from the dispatcher thread)
@@ -111,56 +111,47 @@ private:
     server_impl_ = std::make_unique<impl::server_impl>(weak_dispatcher_,
                                                        server_send_entries_);
 
-    // The implementation owns these subscriptions. A callback can call close()
-    // and destroy the implementation while its signal is being delivered.
-    // Destroying the active callback's scoped_connection in close() would abort.
-    (void)server_impl_->warning_reported.connect([this](auto&& message) {
-                                          enqueue_to_dispatcher([this, message] {
-                                            warning_reported(message);
-                                          });
-                                        })
-        .release();
+    // Keep subscriptions until close(). Failure and close callbacks schedule
+    // teardown after the current signal delivery returns.
+    server_impl_subscriptions_.add(server_impl_->warning_reported.connect([this](auto&& message) {
+      enqueue_to_dispatcher([this, message] {
+        warning_reported(message);
+      });
+    }));
 
-    (void)server_impl_->bound.connect([this] {
-                               enqueue_to_dispatcher([this] {
-                                 bound();
-                               });
-                             })
-        .release();
+    server_impl_subscriptions_.add(server_impl_->bound.connect([this] {
+      enqueue_to_dispatcher([this] {
+        bound();
+      });
+    }));
 
-    (void)server_impl_->bind_failed.connect([this](auto&& error_code) {
-                                     enqueue_to_dispatcher([this, error_code] {
-                                       bind_failed(error_code);
-                                     });
+    server_impl_subscriptions_.add(server_impl_->bind_failed.connect([this](auto&& error_code) {
+      enqueue_to_dispatcher([this, error_code] {
+        close();
+        start_reconnect_timer();
+        bind_failed(error_code);
+      });
+    }));
 
-                                     close();
-                                     start_reconnect_timer();
-                                   })
-        .release();
+    server_impl_subscriptions_.add(server_impl_->closed.connect([this] {
+      enqueue_to_dispatcher([this] {
+        close();
+        start_reconnect_timer();
+        closed();
+      });
+    }));
 
-    (void)server_impl_->closed.connect([this] {
-                                enqueue_to_dispatcher([this] {
-                                  closed();
-                                });
+    server_impl_subscriptions_.add(server_impl_->received.connect([this](auto&& buffer, auto&& sender_endpoint) {
+      enqueue_to_dispatcher([this, buffer, sender_endpoint] {
+        received(buffer, sender_endpoint);
+      });
+    }));
 
-                                close();
-                                start_reconnect_timer();
-                              })
-        .release();
-
-    (void)server_impl_->received.connect([this](auto&& buffer, auto&& sender_endpoint) {
-                                  enqueue_to_dispatcher([this, buffer, sender_endpoint] {
-                                    received(buffer, sender_endpoint);
-                                  });
-                                })
-        .release();
-
-    (void)server_impl_->next_heartbeat_deadline_exceeded.connect([this](auto&& sender_endpoint) {
-                                                          enqueue_to_dispatcher([this, sender_endpoint] {
-                                                            next_heartbeat_deadline_exceeded(sender_endpoint);
-                                                          });
-                                                        })
-        .release();
+    server_impl_subscriptions_.add(server_impl_->next_heartbeat_deadline_exceeded.connect([this](auto&& sender_endpoint) {
+      enqueue_to_dispatcher([this, sender_endpoint] {
+        next_heartbeat_deadline_exceeded(sender_endpoint);
+      });
+    }));
 
     server_impl_->async_bind(server_socket_file_path_,
                              buffer_size_,
@@ -173,6 +164,7 @@ private:
       return;
     }
 
+    server_impl_subscriptions_.reset();
     server_impl_ = nullptr;
   }
 
@@ -222,6 +214,7 @@ private:
   std::optional<std::chrono::milliseconds> reconnect_interval_;
   not_null_shared_ptr_t<std::deque<not_null_shared_ptr_t<impl::send_entry>>> server_send_entries_;
   std::unique_ptr<impl::server_impl> server_impl_;
+  signal_slot::scoped_connections server_impl_subscriptions_;
 
   // Construct after potentially throwing members; destruction requires detach.
   dispatcher::extra::timer reconnect_timer_;

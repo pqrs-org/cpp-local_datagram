@@ -1,3 +1,4 @@
+#include <pqrs/thread_wait.hpp>
 #include <iostream>
 #include <memory>
 #include <nlohmann/json.hpp>

@@ -1,6 +1,7 @@
 #include "test.hpp"
 #include <boost/ut.hpp>
 #include <fstream>
+#include <pqrs/thread_wait.hpp>
 
 void run_server_test() {
   using namespace boost::ut;
@@ -11,6 +12,7 @@ void run_server_test() {
 
     auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
     auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
+    pqrs::signal_slot::scoped_connections subscriptions;
 
     {
       std::error_code error_code;
@@ -27,6 +29,7 @@ void run_server_test() {
 
     expect(!std::filesystem::exists(test_constants::server_socket_file_path));
 
+    subscriptions.reset();
     dispatcher->terminate();
     dispatcher = nullptr;
   };
@@ -36,6 +39,7 @@ void run_server_test() {
 
     auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
     auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
+    pqrs::signal_slot::scoped_connections subscriptions;
 
     size_t server_buffer_size(32 * 1024);
     auto server = std::make_unique<pqrs::local_datagram::server>(dispatcher,
@@ -47,11 +51,10 @@ void run_server_test() {
     auto wait = pqrs::make_thread_wait();
     bool failed = false;
 
-    (void)server->bind_failed.connect([&](auto&& error_code) {
-                               failed = true;
-                               wait->notify();
-                             })
-        .release();
+    subscriptions.add(server->bind_failed.connect([&](auto&& error_code) {
+      failed = true;
+      wait->notify();
+    }));
 
     server->async_start();
 
@@ -59,6 +62,8 @@ void run_server_test() {
 
     expect(failed == true);
 
+    server.reset();
+    subscriptions.reset();
     dispatcher->terminate();
     dispatcher = nullptr;
   };
@@ -68,6 +73,7 @@ void run_server_test() {
 
     auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
     auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
+    pqrs::signal_slot::scoped_connections subscriptions;
 
     std::filesystem::path regular_file_path("tmp/regular_file.sock");
 
@@ -88,10 +94,9 @@ void run_server_test() {
 
       auto wait = pqrs::make_thread_wait();
 
-      (void)server->bound.connect([&] {
-                           wait->notify();
-                         })
-          .release();
+      subscriptions.add(server->bound.connect([&] {
+        wait->notify();
+      }));
 
       server->async_start();
 
@@ -100,6 +105,7 @@ void run_server_test() {
 
     expect(!std::filesystem::exists(regular_file_path));
 
+    subscriptions.reset();
     dispatcher->terminate();
     dispatcher = nullptr;
   };
@@ -109,6 +115,7 @@ void run_server_test() {
 
     auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
     auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
+    pqrs::signal_slot::scoped_connections subscriptions;
 
     {
       auto server = std::make_unique<test_server>(dispatcher,
@@ -174,6 +181,7 @@ void run_server_test() {
       expect(!server->get_closed());
     }
 
+    subscriptions.reset();
     dispatcher->terminate();
     dispatcher = nullptr;
   };
@@ -183,6 +191,7 @@ void run_server_test() {
 
     auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
     auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
+    pqrs::signal_slot::scoped_connections subscriptions;
 
     auto server = std::make_unique<test_server>(dispatcher,
                                                 std::nullopt);
@@ -196,6 +205,8 @@ void run_server_test() {
 
     expect(server->get_closed());
 
+    server.reset();
+    subscriptions.reset();
     dispatcher->terminate();
     dispatcher = nullptr;
   };
@@ -205,6 +216,7 @@ void run_server_test() {
 
     auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
     auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
+    pqrs::signal_slot::scoped_connections subscriptions;
 
     {
       auto server = std::make_unique<test_server>(dispatcher,
@@ -270,6 +282,7 @@ void run_server_test() {
       expect(server->get_received_count() == 0);
     }
 
+    subscriptions.reset();
     dispatcher->terminate();
     dispatcher = nullptr;
   };
@@ -277,6 +290,7 @@ void run_server_test() {
   "local_datagram::server reconnect"_test = [] {
     auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
     auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
+    pqrs::signal_slot::scoped_connections subscriptions;
 
     {
       size_t bound_count = 0;
@@ -289,26 +303,23 @@ void run_server_test() {
       server->set_server_check_interval(std::chrono::milliseconds(100));
       server->set_reconnect_interval(std::chrono::milliseconds(100));
 
-      (void)server->bound.connect([&] {
-                           std::cout << "server bound: " << bound_count << std::endl;
+      subscriptions.add(server->bound.connect([&] {
+        std::cout << "server bound: " << bound_count << std::endl;
 
-                           ++bound_count;
-                         })
-          .release();
+        ++bound_count;
+      }));
 
-      (void)server->bind_failed.connect([&](auto&& error_code) {
-                                 std::cout << "server bind_failed: " << bind_failed_count << std::endl;
+      subscriptions.add(server->bind_failed.connect([&](auto&& error_code) {
+        std::cout << "server bind_failed: " << bind_failed_count << std::endl;
 
-                                 ++bind_failed_count;
-                               })
-          .release();
+        ++bind_failed_count;
+      }));
 
-      (void)server->closed.connect([&] {
-                            std::cout << "server closed: " << closed_count << std::endl;
+      subscriptions.add(server->closed.connect([&] {
+        std::cout << "server closed: " << closed_count << std::endl;
 
-                            ++closed_count;
-                          })
-          .release();
+        ++closed_count;
+      }));
 
       server->async_start();
 
@@ -328,6 +339,7 @@ void run_server_test() {
       expect(closed_count == 1);
     }
 
+    subscriptions.reset();
     dispatcher->terminate();
     dispatcher = nullptr;
   };
