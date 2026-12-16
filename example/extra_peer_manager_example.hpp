@@ -1,9 +1,9 @@
-#include <pqrs/thread_wait.hpp>
 #include <iostream>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <pqrs/local_datagram.hpp>
 #include <pqrs/signal_slot.hpp>
+#include <pqrs/thread_wait.hpp>
 #include <stdlib.h>
 
 namespace extra_peer_manager_example {

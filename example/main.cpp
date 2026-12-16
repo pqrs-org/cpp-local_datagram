@@ -1,9 +1,9 @@
-#include <pqrs/thread_wait.hpp>
 #include "extra_peer_manager_example.hpp"
 #include <csignal>
 #include <iostream>
 #include <pqrs/local_datagram.hpp>
 #include <pqrs/signal_slot.hpp>
+#include <pqrs/thread_wait.hpp>
 
 namespace {
 auto global_wait = pqrs::make_thread_wait();
