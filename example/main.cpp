@@ -1,13 +1,13 @@
 #include "extra_peer_manager_example.hpp"
 #include <csignal>
+#include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <pqrs/local_datagram.hpp>
 #include <pqrs/signal_slot.hpp>
-#include <pqrs/thread_wait.hpp>
+#include <pthread.h>
 
 namespace {
-auto global_wait = pqrs::make_thread_wait();
-
 void output_received_data(pqrs::not_null_shared_ptr_t<std::vector<uint8_t>> buffer) {
   if (!buffer->empty()) {
     std::cout << "buffer: `";
@@ -27,9 +27,15 @@ void output_received_data(pqrs::not_null_shared_ptr_t<std::vector<uint8_t>> buff
 } // namespace
 
 int main() {
-  std::signal(SIGINT, [](int) {
-    global_wait->notify();
-  });
+  // Worker threads inherit this mask. Handle SIGINT on the main thread so
+  // shutdown can safely wait for callbacks and release the sockets.
+  sigset_t signals;
+  sigemptyset(&signals);
+  sigaddset(&signals, SIGINT);
+  if (const auto error = pthread_sigmask(SIG_BLOCK, &signals, nullptr); error != 0) {
+    std::cerr << "pthread_sigmask failed: " << std::strerror(error) << std::endl;
+    return EXIT_FAILURE;
+  }
 
   auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
   auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(time_source);
@@ -133,7 +139,11 @@ int main() {
 
   // ============================================================
 
-  global_wait->wait_notice();
+  int received_signal = 0;
+  const auto wait_error = sigwait(&signals, &received_signal);
+  if (wait_error != 0) {
+    std::cerr << "sigwait failed: " << std::strerror(wait_error) << std::endl;
+  }
 
   // ============================================================
 
@@ -149,5 +159,5 @@ int main() {
 
   std::cout << "finished" << std::endl;
 
-  return 0;
+  return wait_error == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
