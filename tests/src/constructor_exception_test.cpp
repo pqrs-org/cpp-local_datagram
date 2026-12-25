@@ -62,6 +62,13 @@ int main() {
   auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(source);
   auto entries = std::make_shared<std::deque<pqrs::not_null_shared_ptr_t<pqrs::local_datagram::impl::send_entry>>>();
   auto endpoint = std::make_shared<asio::local::datagram_protocol::endpoint>();
+  // Initialize process-lifetime object ID bookkeeping before injecting failures.
+  // Its first use allocates a mutex inside a noexcept function; that shared
+  // initialization is outside the constructors whose recovery we test below.
+  {
+    auto object_id = pqrs::dispatcher::detail::make_new_object_id();
+  }
+
   bool passed = true;
   passed &= check_constructor("client", [&] {
     return std::make_unique<pqrs::local_datagram::client>(dispatcher, "unused.sock", std::nullopt, 1024);
