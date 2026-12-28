@@ -24,10 +24,11 @@ public:
   server_impl(const server_impl&) = delete;
 
   server_impl(std::weak_ptr<dispatcher::dispatcher> weak_dispatcher,
-              not_null_shared_ptr_t<std::deque<not_null_shared_ptr_t<send_entry>>> send_entries)
+              not_null_shared_ptr_t<std::deque<not_null_shared_ptr_t<send_entry>>> send_entries,
+              handlers callbacks = {})
       : base_impl(weak_dispatcher,
                   base_impl::mode::server,
-                  send_entries),
+                  send_entries, std::move(callbacks)),
         server_check_client_send_entries_(std::make_shared<std::deque<not_null_shared_ptr_t<impl::send_entry>>>()),
         server_check_timer_(*this) {
     dispatcher_client_constructor_exception_guard_.initialize();
@@ -64,7 +65,7 @@ public:
                       error_code);
         if (error_code) {
           enqueue_to_dispatcher([this, error_code] {
-            bind_failed(error_code);
+            notify<&handlers::bind_failed>(error_code);
           });
           return;
         }
@@ -81,7 +82,7 @@ public:
 
         if (error_code) {
           enqueue_to_dispatcher([this, error_code] {
-            bind_failed(error_code);
+            notify<&handlers::bind_failed>(error_code);
           });
           return;
         }
@@ -98,7 +99,7 @@ public:
                          server_check_interval);
 
       enqueue_to_dispatcher([this] {
-        bound();
+        notify<&handlers::bound>();
       });
 
       start_actors();
@@ -123,7 +124,7 @@ private:
   // This method is executed in `io_ctx_thread_`.
   void stop_server_check() {
     server_check_timer_.stop();
-    check_client_subscriptions_.reset();
+
     server_check_client_impl_ = nullptr;
   }
 
@@ -138,19 +139,19 @@ private:
     if (!server_check_client_impl_) {
       server_check_client_impl_ = std::make_unique<client_impl>(
           weak_dispatcher_,
-          server_check_client_send_entries_);
+          server_check_client_send_entries_,
+          client_impl::handlers{
+              .connected = [this](auto&& peer_pid) {
+                asio::post(io_ctx_, [this] {
+                  server_check_client_impl_ = nullptr;
+                });
+              },
+              .connect_failed = [this](auto&& error_code) {
+                async_close();
+              },
+          });
 
-      // Disconnect the check client before resetting it on the I/O thread.
-      check_client_subscriptions_.add(server_check_client_impl_->connected.connect([this](auto&& peer_pid) {
-        asio::post(io_ctx_, [this] {
-          check_client_subscriptions_.reset();
-          server_check_client_impl_ = nullptr;
-        });
-      }));
-
-      check_client_subscriptions_.add(server_check_client_impl_->connect_failed.connect([this](auto&& error_code) {
-        async_close();
-      }));
+      // Retire the check client on the I/O thread after its callback returns.
 
       size_t buffer_size = 32;
       server_check_client_impl_->async_connect(server_socket_file_path,
@@ -164,7 +165,7 @@ private:
   }
 
   std::unique_ptr<client_impl> server_check_client_impl_;
-  signal_slot::scoped_connections check_client_subscriptions_;
+
   not_null_shared_ptr_t<std::deque<not_null_shared_ptr_t<send_entry>>> server_check_client_send_entries_;
 
   // Construct after potentially throwing members; destruction requires detach.

@@ -4,12 +4,16 @@
 // Distributed under the Boost Software License, Version 1.0.
 // (See https://www.boost.org/LICENSE_1_0.txt)
 
+#include <functional>
+#include <memory>
+#include <pqrs/gsl.hpp>
 // `pqrs::local_datagram::server` can be used safely in a multi-threaded environment.
 
 #include "impl/server_impl.hpp"
+#include "options.hpp"
+#include <expected>
 #include <filesystem>
 #include <pqrs/dispatcher.hpp>
-#include <pqrs/signal_slot.hpp>
 
 namespace pqrs::local_datagram {
 class server final : public dispatcher::dispatcher_client {
@@ -18,56 +22,79 @@ private:
   pqrs::dispatcher::dispatcher_client_constructor_exception_guard dispatcher_client_constructor_exception_guard_{*this};
 
 public:
-  // Signals (invoked from the dispatcher thread)
+  // One handler group, installed before any asynchronous work. Handlers
+  // run on the dispatcher and must not throw. Defer destruction until they return.
+  struct handlers final {
+    std::function<void(const std::string&)> warning_reported;
+    std::function<void()> bound;
+    std::function<void(const asio::error_code&)> bind_failed;
+    std::function<void()> closed;
+    std::function<void(not_null_shared_ptr_t<std::vector<uint8_t>>,
+                       not_null_shared_ptr_t<asio::local::datagram_protocol::endpoint>)>
+        received;
+    std::function<void(not_null_shared_ptr_t<asio::local::datagram_protocol::endpoint> sender_endpoint)> next_heartbeat_deadline_exceeded;
+  };
 
-  signal_slot::signal<void(const std::string&)> warning_reported;
-  signal_slot::signal<void()> bound;
-  signal_slot::signal<void(const asio::error_code&)> bind_failed;
-  signal_slot::signal<void()> closed;
-  signal_slot::signal<void(not_null_shared_ptr_t<std::vector<uint8_t>>,
-                           not_null_shared_ptr_t<asio::local::datagram_protocol::endpoint>)>
-      received;
-  signal_slot::signal<void(not_null_shared_ptr_t<asio::local::datagram_protocol::endpoint> sender_endpoint)> next_heartbeat_deadline_exceeded;
+private:
+  const not_null_shared_ptr_t<const handlers> callbacks_;
 
+  template <auto Member, typename... Args>
+  void notify(const Args&... args) {
+    auto callbacks = callbacks_;
+    if (const auto& callback = (*callbacks).*Member) { callback(args...); }
+  }
+
+public:
   // Methods
 
   server(const server&) = delete;
 
-  server(std::weak_ptr<dispatcher::dispatcher> weak_dispatcher,
-         const std::filesystem::path& server_socket_file_path,
-         size_t buffer_size) : dispatcher_client(weak_dispatcher),
-                               server_socket_file_path_(server_socket_file_path),
-                               buffer_size_(buffer_size),
-                               server_send_entries_(std::make_shared<std::deque<not_null_shared_ptr_t<impl::send_entry>>>()),
-                               reconnect_timer_(*this) {
+  struct make_parameters final {
+    // Keep the dispatcher alive until destruction finishes.
+    std::weak_ptr<pqrs::dispatcher::dispatcher> dispatcher;
+    std::filesystem::path server_socket_file_path;
+    server_options options{};
+    server::handlers handlers{};
+  };
+
+  // Install settings and handlers before automatic asynchronous startup.
+  // Handlers may run before make returns. Create and assign on the dispatcher
+  // when a handler references its owning variable. Connection/bind failures
+  // are reported through handlers; an unavailable dispatcher is returned here.
+  // Allocation and I/O-thread startup failures may throw.
+  [[nodiscard]] static std::expected<std::unique_ptr<server>, make_error> make(make_parameters parameters) {
+    auto dispatcher = parameters.dispatcher.lock();
+    if (!dispatcher) {
+      return std::unexpected(make_error::dispatcher_unavailable);
+    }
+    auto result = std::unique_ptr<server>(new server(dispatcher, std::move(parameters)));
+    if (!result->attached() || !result->enqueue_to_dispatcher([state = result.get()] {
+          state->bind();
+        })) {
+      return std::unexpected(make_error::dispatcher_unavailable);
+    }
+    return result;
+  }
+
+private:
+  server(std::weak_ptr<dispatcher::dispatcher> weak_dispatcher, make_parameters parameters)
+      : dispatcher_client(weak_dispatcher),
+        callbacks_(std::make_shared<const handlers>(std::move(parameters.handlers))),
+        server_socket_file_path_(std::move(parameters.server_socket_file_path)),
+        options_(std::move(parameters.options)),
+        server_send_entries_(std::make_shared<std::deque<not_null_shared_ptr_t<impl::send_entry>>>()),
+        reconnect_timer_(*this) {
     dispatcher_client_constructor_exception_guard_.initialize();
   }
 
+public:
+  // Cancel queued notifications, finish running callbacks, and wait for the
+  // I/O thread and socket cleanup before returning. Destroy before terminating
+  // the dispatcher; defer destruction from this object's handlers.
   ~server() override {
     detach_from_dispatcher([this] {
-      stop();
-    });
-  }
-
-  // You have to call `set_server_check_interval` before `async_start`.
-  void set_server_check_interval(std::optional<std::chrono::milliseconds> value) {
-    server_check_interval_ = value;
-  }
-
-  // You have to call `set_reconnect_interval` before `async_start`.
-  void set_reconnect_interval(std::optional<std::chrono::milliseconds> value) {
-    reconnect_interval_ = value;
-  }
-
-  void async_start() {
-    enqueue_to_dispatcher([this] {
-      bind();
-    });
-  }
-
-  void async_stop() {
-    enqueue_to_dispatcher([this] {
-      stop();
+      reconnect_timer_.stop();
+      server_impl_.reset();
     });
   }
 
@@ -95,97 +122,71 @@ public:
 
 private:
   // This method is executed in the dispatcher thread.
-  void stop() {
-    // We have to unset reconnect_interval_ before `close` to prevent `start_reconnect_timer` by `closed` signal.
-    reconnect_interval_ = std::nullopt;
-
-    close();
-  }
-
-  // This method is executed in the dispatcher thread.
   void bind() {
     if (server_impl_) {
       return;
     }
 
-    server_impl_ = std::make_unique<impl::server_impl>(weak_dispatcher_,
-                                                       server_send_entries_);
+    server_impl_ = std::make_unique<impl::server_impl>(
+        weak_dispatcher_,
+        server_send_entries_,
+        impl::server_impl::handlers{
+            .warning_reported = [this](auto&& message) {
+              enqueue_to_dispatcher([this, message] {
+                notify<&handlers::warning_reported>(message);
+              });
+            },
+            .bound = [this] {
+              enqueue_to_dispatcher([this] {
+                notify<&handlers::bound>();
+              });
+            },
+            .bind_failed = [this](auto&& error_code) {
+              enqueue_to_dispatcher([this, error_code] {
+                server_impl_.reset();
+                start_reconnect_timer();
+                notify<&handlers::bind_failed>(error_code);
+              });
+            },
+            .received = [this](auto&& buffer, auto&& sender_endpoint) {
+              enqueue_to_dispatcher([this, buffer, sender_endpoint] {
+                notify<&handlers::received>(buffer, sender_endpoint);
+              });
+            },
+            .closed = [this] {
+              enqueue_to_dispatcher([this] {
+                server_impl_.reset();
+                start_reconnect_timer();
+                notify<&handlers::closed>();
+              });
+            },
+            .next_heartbeat_deadline_exceeded = [this](auto&& sender_endpoint) {
+              enqueue_to_dispatcher([this, sender_endpoint] {
+                notify<&handlers::next_heartbeat_deadline_exceeded>(sender_endpoint);
+              });
+            },
+        });
 
-    // Keep subscriptions until close(). Failure and close callbacks schedule
-    // teardown after the current signal delivery returns.
-    server_impl_subscriptions_.add(server_impl_->warning_reported.connect([this](auto&& message) {
-      enqueue_to_dispatcher([this, message] {
-        warning_reported(message);
-      });
-    }));
-
-    server_impl_subscriptions_.add(server_impl_->bound.connect([this] {
-      enqueue_to_dispatcher([this] {
-        bound();
-      });
-    }));
-
-    server_impl_subscriptions_.add(server_impl_->bind_failed.connect([this](auto&& error_code) {
-      enqueue_to_dispatcher([this, error_code] {
-        close();
-        start_reconnect_timer();
-        bind_failed(error_code);
-      });
-    }));
-
-    server_impl_subscriptions_.add(server_impl_->closed.connect([this] {
-      enqueue_to_dispatcher([this] {
-        close();
-        start_reconnect_timer();
-        closed();
-      });
-    }));
-
-    server_impl_subscriptions_.add(server_impl_->received.connect([this](auto&& buffer, auto&& sender_endpoint) {
-      enqueue_to_dispatcher([this, buffer, sender_endpoint] {
-        received(buffer, sender_endpoint);
-      });
-    }));
-
-    server_impl_subscriptions_.add(server_impl_->next_heartbeat_deadline_exceeded.connect([this](auto&& sender_endpoint) {
-      enqueue_to_dispatcher([this, sender_endpoint] {
-        next_heartbeat_deadline_exceeded(sender_endpoint);
-      });
-    }));
+    // Failure and close callbacks schedule
+    // teardown after the current handler returns.
 
     server_impl_->async_bind(server_socket_file_path_,
-                             buffer_size_,
-                             server_check_interval_);
-  }
-
-  // This method is executed in the dispatcher thread.
-  void close() {
-    if (!server_impl_) {
-      return;
-    }
-
-    server_impl_subscriptions_.reset();
-    server_impl_ = nullptr;
+                             options_.buffer_size,
+                             options_.server_check_interval);
   }
 
   // This method is executed in the dispatcher thread.
   void start_reconnect_timer() {
-    if (reconnect_interval_) {
+    if (options_.reconnect_interval) {
       enqueue_to_dispatcher(
           [this] {
             reconnect_timer_.start(
                 [this] {
-                  if (!reconnect_interval_) {
-                    reconnect_timer_.stop();
-                  }
-
                   bind();
                 },
-                *reconnect_interval_);
+                *options_.reconnect_interval);
           },
-          when_now() + *reconnect_interval_);
-    } else {
-      reconnect_timer_.stop();
+          when_now() + *options_.reconnect_interval);
     }
   }
 
@@ -208,13 +209,11 @@ private:
     });
   }
 
-  std::filesystem::path server_socket_file_path_;
-  size_t buffer_size_;
-  std::optional<std::chrono::milliseconds> server_check_interval_;
-  std::optional<std::chrono::milliseconds> reconnect_interval_;
+  const std::filesystem::path server_socket_file_path_;
+  const server_options options_;
+
   not_null_shared_ptr_t<std::deque<not_null_shared_ptr_t<impl::send_entry>>> server_send_entries_;
   std::unique_ptr<impl::server_impl> server_impl_;
-  signal_slot::scoped_connections server_impl_subscriptions_;
 
   // Construct after potentially throwing members; destruction requires detach.
   dispatcher::extra::timer reconnect_timer_;

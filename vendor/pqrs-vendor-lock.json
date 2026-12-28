@@ -3,7 +3,6 @@
   "nlohmann_json",
   "pqrs_dispatcher",
   "pqrs_gsl",
-  "pqrs_signal_slot",
   "pqrs_thread_wait",
   "ut"
 ]

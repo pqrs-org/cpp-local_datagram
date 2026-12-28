@@ -4,6 +4,8 @@
 // Distributed under the Boost Software License, Version 1.0.
 // (See https://www.boost.org/LICENSE_1_0.txt)
 
+#include <functional>
+#include <memory>
 // `pqrs::local_datagram::impl::base_impl` can be used safely in a multi-threaded environment.
 
 #include "../helper.hpp"
@@ -18,7 +20,6 @@
 #include <optional>
 #include <pqrs/dispatcher.hpp>
 #include <pqrs/gsl.hpp>
-#include <pqrs/signal_slot.hpp>
 
 namespace pqrs::local_datagram::impl {
 class base_impl : public dispatcher::dispatcher_client {
@@ -27,18 +28,33 @@ private:
   pqrs::dispatcher::dispatcher_client_constructor_exception_guard dispatcher_client_constructor_exception_guard_{*this};
 
 public:
-  // Signals (invoked from the dispatcher thread)
+  // One handler group, installed before any asynchronous work. Handlers
+  // run on the dispatcher and must not throw. Defer destruction until they return.
+  struct handlers final {
+    std::function<void(const std::string&)> warning_reported;
+    std::function<void()> bound;
+    std::function<void(const asio::error_code&)> bind_failed;
+    std::function<void(not_null_shared_ptr_t<std::vector<uint8_t>>,
+                       not_null_shared_ptr_t<asio::local::datagram_protocol::endpoint> sender_endpoint)>
+        received;
+    std::function<void()> closed;
+    std::function<void(not_null_shared_ptr_t<asio::local::datagram_protocol::endpoint> sender_endpoint)> next_heartbeat_deadline_exceeded;
+    std::function<void(const asio::error_code&)> error_occurred;
+    std::function<void(std::optional<pid_t>)> connected;
+    std::function<void(const asio::error_code&)> connect_failed;
+  };
 
-  signal_slot::signal<void(const std::string&)> warning_reported;
-  signal_slot::signal<void()> bound;
-  signal_slot::signal<void(const asio::error_code&)> bind_failed;
-  signal_slot::signal<void(not_null_shared_ptr_t<std::vector<uint8_t>>,
-                           not_null_shared_ptr_t<asio::local::datagram_protocol::endpoint> sender_endpoint)>
-      received;
-  signal_slot::signal<void()> closed;
-  signal_slot::signal<void(not_null_shared_ptr_t<asio::local::datagram_protocol::endpoint> sender_endpoint)> next_heartbeat_deadline_exceeded;
-  signal_slot::signal<void(const asio::error_code&)> error_occurred;
+private:
+  const not_null_shared_ptr_t<const handlers> callbacks_;
 
+protected:
+  template <auto Member, typename... Args>
+  void notify(const Args&... args) {
+    auto callbacks = callbacks_;
+    if (const auto& callback = (*callbacks).*Member) { callback(args...); }
+  }
+
+public:
   enum class mode {
     server,
     client,
@@ -49,8 +65,10 @@ protected:
 
   base_impl(std::weak_ptr<dispatcher::dispatcher> weak_dispatcher,
             mode mode,
-            not_null_shared_ptr_t<std::deque<not_null_shared_ptr_t<send_entry>>> send_entries)
+            not_null_shared_ptr_t<std::deque<not_null_shared_ptr_t<send_entry>>> send_entries,
+            handlers callbacks = {})
       : dispatcher_client(weak_dispatcher),
+        callbacks_(std::make_shared<const handlers>(std::move(callbacks))),
         mode_(mode),
         send_entries_(send_entries),
         work_guard_(asio::make_work_guard(io_ctx_)),
@@ -159,6 +177,14 @@ public:
       send_invoker_.cancel();
       send_deadline_.cancel();
 
+      // A client can bind its own path before its connection attempt fails.
+      // Remove that path even when the socket never became ready.
+      if (!bound_path_.empty()) {
+        std::error_code error_code;
+        std::filesystem::remove(bound_path_, error_code);
+        bound_path_.clear();
+      }
+
       //
       // Signal
       //
@@ -167,16 +193,9 @@ public:
         socket_ready_ = false;
         ++next_heartbeat_deadline_timers_generation_;
 
-        if (!bound_path_.empty()) {
-          std::error_code error_code;
-          std::filesystem::remove(bound_path_, error_code);
-
-          bound_path_.clear();
-        }
-
         enqueue_to_dispatcher([this] {
           next_heartbeat_deadline_timers_.clear();
-          closed();
+          notify<&handlers::closed>();
         });
       }
     });
@@ -208,7 +227,7 @@ public:
                                             if (next_heartbeat_deadline > 0) {
                                               if (!non_empty_filesystem_endpoint_path(receive_sender_endpoint_)) {
                                                 enqueue_to_dispatcher([this] {
-                                                  warning_reported("sender endpoint is required when next_heartbeat_deadline is specified");
+                                                  notify<&handlers::warning_reported>("sender endpoint is required when next_heartbeat_deadline is specified");
                                                 });
                                               } else {
                                                 auto generation = next_heartbeat_deadline_timers_generation_.load();
@@ -235,7 +254,7 @@ public:
                                                             return;
                                                           }
 
-                                                          next_heartbeat_deadline_exceeded(sender_endpoint);
+                                                          notify<&handlers::next_heartbeat_deadline_exceeded>(sender_endpoint);
 
                                                           std::erase_if(next_heartbeat_deadline_timers_, [sender_endpoint](auto&& timer) {
                                                             return *(timer->get_sender_endpoint()) == *sender_endpoint;
@@ -258,7 +277,7 @@ public:
                                           auto sender_endpoint = std::make_shared<asio::local::datagram_protocol::endpoint>(receive_sender_endpoint_);
 
                                           enqueue_to_dispatcher([this, v, sender_endpoint] {
-                                            received(v, sender_endpoint);
+                                            notify<&handlers::received>(v, sender_endpoint);
                                           });
 
                                           break;
@@ -376,7 +395,7 @@ protected:
           entry->add_bytes_transferred(entry->rest_bytes());
 
           enqueue_to_dispatcher([this, error_code] {
-            error_occurred(error_code);
+            notify<&handlers::error_occurred>(error_code);
           });
         }
       }
@@ -395,7 +414,7 @@ protected:
       entry->add_bytes_transferred(entry->rest_bytes());
 
       enqueue_to_dispatcher([this, error_code] {
-        error_occurred(error_code);
+        notify<&handlers::error_occurred>(error_code);
       });
 
     } else if (error_code) {
@@ -411,7 +430,7 @@ protected:
         entry->add_bytes_transferred(entry->rest_bytes());
       } else {
         enqueue_to_dispatcher([this, error_code] {
-          error_occurred(error_code);
+          notify<&handlers::error_occurred>(error_code);
         });
 
         async_close();

@@ -1,10 +1,10 @@
+#include "dispatcher_context.hpp"
 #include "extra_peer_manager_example.hpp"
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
 #include <pqrs/local_datagram.hpp>
-#include <pqrs/signal_slot.hpp>
 #include <pthread.h>
 
 namespace {
@@ -45,73 +45,84 @@ int main() {
 
   // server
   size_t server_buffer_size = 32 * 1024;
-  auto server = std::make_shared<pqrs::local_datagram::server>(dispatcher,
-                                                               server_socket_file_path,
-                                                               server_buffer_size);
-  server->set_server_check_interval(std::chrono::milliseconds(3000));
-  server->set_reconnect_interval(std::chrono::milliseconds(1000));
+  std::unique_ptr<pqrs::local_datagram::server> server;
+  example::run_on_dispatcher(dispatcher, [&] {
+    auto created_server = pqrs::local_datagram::server::make({
+        .dispatcher = dispatcher,
+        .server_socket_file_path = server_socket_file_path,
+        .options = {
+            .buffer_size = server_buffer_size,
+            .server_check_interval = std::chrono::milliseconds(3000),
+            .reconnect_interval = std::chrono::milliseconds(1000),
+        },
+        .handlers = {
+            .bound = [] {
+              std::cout << "server bound" << std::endl;
+            },
+            .bind_failed = [](auto&& error_code) {
+              std::cout << "server bind_failed:" << error_code.message() << std::endl;
+            },
+            .closed = [] {
+              std::cout << "server closed" << std::endl;
+            },
+            .received = [&server](auto&& buffer, auto&& sender_endpoint) {
+              std::cout << "server received size:" << buffer->size() << std::endl;
+              output_received_data(buffer);
 
-  pqrs::signal_slot::scoped_connections server_connections;
-
-  server_connections.add(server->bound.connect([] {
-    std::cout << "server bound" << std::endl;
-  }));
-  server_connections.add(server->bind_failed.connect([](auto&& error_code) {
-    std::cout << "server bind_failed:" << error_code.message() << std::endl;
-  }));
-  server_connections.add(server->closed.connect([] {
-    std::cout << "server closed" << std::endl;
-  }));
-  server_connections.add(server->received.connect([&server](auto&& buffer, auto&& sender_endpoint) {
-    std::cout << "server received size:" << buffer->size() << std::endl;
-    output_received_data(buffer);
-
-    if (pqrs::local_datagram::non_empty_filesystem_endpoint_path(*sender_endpoint)) {
-      server->async_send(*buffer, sender_endpoint);
-    }
-  }));
-  server_connections.add(server->next_heartbeat_deadline_exceeded.connect([](auto&& sender_endpoint) {
-    std::cout << "server next_heartbeat_deadline_exceeded " << *sender_endpoint << std::endl;
-  }));
-
-  server->async_start();
+              if (pqrs::local_datagram::non_empty_filesystem_endpoint_path(*sender_endpoint)) {
+                server->async_send(*buffer, sender_endpoint);
+              }
+            },
+            .next_heartbeat_deadline_exceeded = [](auto&& sender_endpoint) {
+              std::cout << "server next_heartbeat_deadline_exceeded " << *sender_endpoint << std::endl;
+            },
+        },
+    });
+    server = std::move(created_server).value();
+  });
 
   // client
 
   size_t client_buffer_size = 64 * 1024;
-  auto client = std::make_shared<pqrs::local_datagram::client>(dispatcher,
-                                                               server_socket_file_path,
-                                                               client_socket_file_path,
-                                                               client_buffer_size);
-  client->set_server_check_interval(std::chrono::milliseconds(3000));
-  client->set_next_heartbeat_deadline(std::chrono::milliseconds(10000));
-  client->set_reconnect_interval(std::chrono::milliseconds(1000));
+  std::unique_ptr<pqrs::local_datagram::client> client;
+  example::run_on_dispatcher(dispatcher, [&] {
+    auto created_client = pqrs::local_datagram::client::make({
+        .dispatcher = dispatcher,
+        .server_socket_file_path = server_socket_file_path,
+        .client_socket_file_path = client_socket_file_path,
+        .options = {
+            .buffer_size = client_buffer_size,
+            .server_check_interval = std::chrono::milliseconds(3000),
+            .next_heartbeat_deadline = std::chrono::milliseconds(10000),
+            .reconnect_interval = std::chrono::milliseconds(1000),
+        },
+        .handlers = {
+            .connected = [&client](auto&& peer_pid) {
+              std::cout << "client connected" << std::endl;
+              std::cout << "peer_pid: " << peer_pid.value_or(-1) << std::endl;
 
-  pqrs::signal_slot::scoped_connections client_connections;
+              std::string s = "Type control-c to quit.";
+              std::vector<uint8_t> buffer(std::begin(s), std::end(s));
+              client->async_send(buffer);
+            },
+            .connect_failed = [](auto&& error_code) {
+              std::cout << "client connect_failed:" << error_code.message() << std::endl;
+            },
+            .closed = [] {
+              std::cout << "client closed" << std::endl;
+            },
+            .error_occurred = [](auto&& error_code) {
+              std::cout << "client error_occurred:" << error_code.message() << std::endl;
+            },
+            .received = [](auto&& buffer, auto&& sender_endpoint) {
+              std::cout << "client received size:" << buffer->size() << std::endl;
+              output_received_data(buffer);
+            },
+        },
+    });
+    client = std::move(created_client).value();
+  });
 
-  client_connections.add(client->connected.connect([&client](auto&& peer_pid) {
-    std::cout << "client connected" << std::endl;
-    std::cout << "peer_pid: " << peer_pid.value_or(-1) << std::endl;
-
-    std::string s = "Type control-c to quit.";
-    std::vector<uint8_t> buffer(std::begin(s), std::end(s));
-    client->async_send(buffer);
-  }));
-  client_connections.add(client->connect_failed.connect([](auto&& error_code) {
-    std::cout << "client connect_failed:" << error_code.message() << std::endl;
-  }));
-  client_connections.add(client->closed.connect([] {
-    std::cout << "client closed" << std::endl;
-  }));
-  client_connections.add(client->error_occurred.connect([](auto&& error_code) {
-    std::cout << "client error_occurred:" << error_code.message() << std::endl;
-  }));
-  client_connections.add(client->received.connect([](auto&& buffer, auto&& sender_endpoint) {
-    std::cout << "client received size:" << buffer->size() << std::endl;
-    output_received_data(buffer);
-  }));
-
-  client->async_start();
   {
     std::vector<uint8_t> buffer;
     buffer.push_back('1');
@@ -147,10 +158,10 @@ int main() {
 
   // ============================================================
 
-  client_connections.reset();
-  server_connections.reset();
-  client = nullptr;
-  server = nullptr;
+  example::run_on_dispatcher(dispatcher, [&] {
+    client.reset();
+    server.reset();
+  });
 
   extra_peer_manager_example::run(dispatcher);
 

@@ -71,10 +71,25 @@ int main() {
 
   bool passed = true;
   passed &= check_constructor("client", [&] {
-    return std::make_unique<pqrs::local_datagram::client>(dispatcher, "unused.sock", std::nullopt, 1024);
+    return pqrs::local_datagram::client::make({
+                                                  .dispatcher = dispatcher,
+                                                  .server_socket_file_path = "unused.sock",
+                                                  .client_socket_file_path = std::nullopt,
+                                                  .options = {
+                                                      .buffer_size = 1024,
+                                                  },
+                                              })
+        .value();
   });
   passed &= check_constructor("server", [&] {
-    return std::make_unique<pqrs::local_datagram::server>(dispatcher, "unused.sock", 1024);
+    return pqrs::local_datagram::server::make({
+                                                  .dispatcher = dispatcher,
+                                                  .server_socket_file_path = "unused.sock",
+                                                  .options = {
+                                                      .buffer_size = 1024,
+                                                  },
+                                              })
+        .value();
   });
   // Exercise failures in derived members after base_impl starts its I/O thread.
   passed &= check_constructor("client_impl", [&] {
