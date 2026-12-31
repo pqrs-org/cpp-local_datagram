@@ -51,7 +51,9 @@ protected:
   template <auto Member, typename... Args>
   void notify(const Args&... args) {
     auto callbacks = callbacks_;
-    if (const auto& callback = (*callbacks).*Member) { callback(args...); }
+    if (const auto& callback = (*callbacks).*Member) {
+      callback(args...);
+    }
   }
 
 public:
