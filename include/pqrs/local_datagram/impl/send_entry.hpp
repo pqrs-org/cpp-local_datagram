@@ -50,7 +50,9 @@ public:
       : destination_endpoint_(destination_endpoint),
         processed_(processed),
         buffer_{static_cast<uint8_t>(t)} {
-    buffer_.insert(buffer_.end(), v.begin(), v.end());
+    buffer_.insert(buffer_.end(),
+                   v.begin(),
+                   v.end());
   }
 
   send_entry(type t,
@@ -62,7 +64,9 @@ public:
         processed_(processed),
         buffer_{static_cast<uint8_t>(t)} {
     if (p && length > 0) {
-      buffer_.insert(buffer_.end(), p, p + length);
+      buffer_.insert(buffer_.end(),
+                     p,
+                     p + length);
     }
   }
 

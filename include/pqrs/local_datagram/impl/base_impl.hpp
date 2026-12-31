@@ -72,8 +72,10 @@ protected:
         mode_(mode),
         send_entries_(send_entries),
         work_guard_(asio::make_work_guard(io_ctx_)),
-        send_invoker_(io_ctx_, asio_helper::time_point::pos_infin()),
-        send_deadline_(io_ctx_, asio_helper::time_point::pos_infin()) {
+        send_invoker_(io_ctx_,
+                      asio_helper::time_point::pos_infin()),
+        send_deadline_(io_ctx_,
+                       asio_helper::time_point::pos_infin()) {
     dispatcher_client_constructor_exception_guard_.initialize(
         [&] {
           io_ctx_thread_ = std::thread([this] {
@@ -181,7 +183,8 @@ public:
       // Remove that path even when the socket never became ready.
       if (!bound_path_.empty()) {
         std::error_code error_code;
-        std::filesystem::remove(bound_path_, error_code);
+        std::filesystem::remove(bound_path_,
+                                error_code);
         bound_path_.clear();
       }
 
@@ -212,7 +215,8 @@ public:
 
     socket_->async_receive_from(asio::buffer(receive_buffer_),
                                 receive_sender_endpoint_,
-                                [this](auto&& error_code, auto&& bytes_transferred) {
+                                [this](auto&& error_code,
+                                       auto&& bytes_transferred) {
                                   if (!error_code) {
                                     if (bytes_transferred > 0) {
                                       auto t = send_entry::type(receive_buffer_[0]);
@@ -277,7 +281,8 @@ public:
                                           auto sender_endpoint = std::make_shared<asio::local::datagram_protocol::endpoint>(receive_sender_endpoint_);
 
                                           enqueue_to_dispatcher([this, v, sender_endpoint] {
-                                            notify<&handlers::received>(v, sender_endpoint);
+                                            notify<&handlers::received>(v,
+                                                                        sender_endpoint);
                                           });
 
                                           break;
@@ -341,14 +346,20 @@ protected:
         socket_->async_send_to(
             entry->make_buffer(),
             *destination_endpoint,
-            [this, entry](const auto& error_code, auto bytes_transferred) {
-              handle_send(error_code, bytes_transferred, entry);
+            [this, entry](const auto& error_code,
+                          auto bytes_transferred) {
+              handle_send(error_code,
+                          bytes_transferred,
+                          entry);
             });
       } else {
         socket_->async_send(
             entry->make_buffer(),
-            [this, entry](const auto& error_code, auto bytes_transferred) {
-              handle_send(error_code, bytes_transferred, entry);
+            [this, entry](const auto& error_code,
+                          auto bytes_transferred) {
+              handle_send(error_code,
+                          bytes_transferred,
+                          entry);
             });
       }
     }

@@ -28,7 +28,8 @@ public:
               handlers callbacks = {})
       : base_impl(weak_dispatcher,
                   base_impl::mode::server,
-                  send_entries, std::move(callbacks)),
+                  send_entries,
+                  std::move(callbacks)),
         server_check_client_send_entries_(std::make_shared<std::deque<not_null_shared_ptr_t<impl::send_entry>>>()),
         server_check_timer_(*this) {
     dispatcher_client_constructor_exception_guard_.initialize();
@@ -52,7 +53,8 @@ public:
 
       {
         std::error_code error_code;
-        std::filesystem::remove(server_socket_file_path, error_code);
+        std::filesystem::remove(server_socket_file_path,
+                                error_code);
       }
 
       // Open

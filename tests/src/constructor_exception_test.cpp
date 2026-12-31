@@ -44,7 +44,9 @@ bool check_constructor(const char* name, Factory factory) {
       if (failures == 0) {
         return false;
       }
-      std::printf("%s: recovered from %d allocation failures\n", name, failures);
+      std::printf("%s: recovered from %d allocation failures\n",
+                  name,
+                  failures);
       return true;
     } catch (const std::bad_alloc&) {
       allocations_before_failure = -1;
@@ -52,7 +54,9 @@ bool check_constructor(const char* name, Factory factory) {
     }
   }
   allocations_before_failure = -1;
-  std::fprintf(stderr, "%s: never completed construction\n", name);
+  std::fprintf(stderr,
+               "%s: never completed construction\n",
+               name);
   return false;
 }
 } // namespace
@@ -93,14 +97,18 @@ int main() {
   });
   // Exercise failures in derived members after base_impl starts its I/O thread.
   passed &= check_constructor("client_impl", [&] {
-    return std::make_unique<pqrs::local_datagram::impl::client_impl>(dispatcher, entries);
+    return std::make_unique<pqrs::local_datagram::impl::client_impl>(dispatcher,
+                                                                     entries);
   });
   passed &= check_constructor("server_impl", [&] {
-    return std::make_unique<pqrs::local_datagram::impl::server_impl>(dispatcher, entries);
+    return std::make_unique<pqrs::local_datagram::impl::server_impl>(dispatcher,
+                                                                     entries);
   });
   // Exercise constructor-body failure while a debounced_task already exists.
   passed &= check_constructor("next_heartbeat_deadline_timer", [&] {
-    return std::make_unique<pqrs::local_datagram::impl::next_heartbeat_deadline_timer>(dispatcher, endpoint, std::chrono::hours(1), [] {});
+    return std::make_unique<pqrs::local_datagram::impl::next_heartbeat_deadline_timer>(dispatcher,
+                                                                                       endpoint,
+                                                                                       std::chrono::hours(1), [] {});
   });
   return passed ? 0 : 1;
 }

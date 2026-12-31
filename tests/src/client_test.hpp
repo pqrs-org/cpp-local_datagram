@@ -171,7 +171,8 @@ void run_client_test() {
       //
 
       {
-        std::vector<uint8_t> buffer(test_constants::server_buffer_size, '1');
+        std::vector<uint8_t> buffer(test_constants::server_buffer_size,
+                                    '1');
         client->async_send(buffer);
 
         std::this_thread::sleep_for(std::chrono::milliseconds(1000));
@@ -185,7 +186,8 @@ void run_client_test() {
       //
 
       {
-        std::vector<uint8_t> buffer(test_constants::server_buffer_size + 64, '2');
+        std::vector<uint8_t> buffer(test_constants::server_buffer_size + 64,
+                                    '2');
         client->async_send(buffer);
 
         std::this_thread::sleep_for(std::chrono::milliseconds(1000));
@@ -232,7 +234,8 @@ void run_client_test() {
       //
 
       {
-        std::vector<uint8_t> buffer(test_constants::server_buffer_size, '1');
+        std::vector<uint8_t> buffer(test_constants::server_buffer_size,
+                                    '1');
         client->async_send(buffer);
 
         std::this_thread::sleep_for(std::chrono::milliseconds(1000));
@@ -246,7 +249,8 @@ void run_client_test() {
       //
 
       {
-        std::vector<uint8_t> buffer(client_buffer_size, '2');
+        std::vector<uint8_t> buffer(client_buffer_size,
+                                    '2');
         client->async_send(buffer);
 
         std::this_thread::sleep_for(std::chrono::milliseconds(2000));
@@ -303,7 +307,8 @@ void run_client_test() {
       std::this_thread::sleep_for(std::chrono::milliseconds(1000));
 
       int processed_count = 0;
-      std::vector<uint8_t> buffer(test_constants::server_buffer_size * 2, '0');
+      std::vector<uint8_t> buffer(test_constants::server_buffer_size * 2,
+                                  '0');
       client->async_send(buffer, [&] {
         ++processed_count;
       });
@@ -364,7 +369,8 @@ void run_client_test() {
       std::this_thread::sleep_for(std::chrono::milliseconds(1000));
 
       std::error_code error_code;
-      std::filesystem::remove(test_constants::client_socket_file_path, error_code);
+      std::filesystem::remove(test_constants::client_socket_file_path,
+                              error_code);
 
       std::this_thread::sleep_for(std::chrono::milliseconds(1000));
 
@@ -374,7 +380,8 @@ void run_client_test() {
 
       client->set_closed(false);
 
-      std::filesystem::remove(test_constants::client_socket_file_path, error_code);
+      std::filesystem::remove(test_constants::client_socket_file_path,
+                              error_code);
 
       std::this_thread::sleep_for(std::chrono::milliseconds(1000));
 

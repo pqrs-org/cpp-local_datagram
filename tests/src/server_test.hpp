@@ -15,7 +15,8 @@ void run_server_test() {
 
     {
       std::error_code error_code;
-      std::filesystem::remove(test_constants::server_socket_file_path, error_code);
+      std::filesystem::remove(test_constants::server_socket_file_path,
+                              error_code);
     }
     expect(!std::filesystem::exists(test_constants::server_socket_file_path));
 
@@ -122,7 +123,8 @@ void run_server_test() {
       }
 
       // ----
-      chmod(test_constants::server_socket_file_path.c_str(), 0000);
+      chmod(test_constants::server_socket_file_path.c_str(),
+            0000);
 
       {
         auto client = std::make_unique<test_client>(dispatcher,
@@ -141,7 +143,8 @@ void run_server_test() {
                                                   std::nullopt);
 
       // -r--
-      chmod(test_constants::server_socket_file_path.c_str(), 0400);
+      chmod(test_constants::server_socket_file_path.c_str(),
+            0400);
 
       {
         auto client = std::make_unique<test_client>(dispatcher,
@@ -160,7 +163,8 @@ void run_server_test() {
                                                   std::nullopt);
 
       // -rw-
-      chmod(test_constants::server_socket_file_path.c_str(), 0600);
+      chmod(test_constants::server_socket_file_path.c_str(),
+            0600);
 
       {
         auto client = std::make_unique<test_client>(dispatcher,
@@ -190,7 +194,8 @@ void run_server_test() {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     std::error_code error_code;
-    std::filesystem::remove(test_constants::server_socket_file_path, error_code);
+    std::filesystem::remove(test_constants::server_socket_file_path,
+                            error_code);
 
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
 
@@ -321,7 +326,8 @@ void run_server_test() {
       expect(closed_count == 0);
 
       std::error_code error_code;
-      std::filesystem::remove(test_constants::server_socket_file_path, error_code);
+      std::filesystem::remove(test_constants::server_socket_file_path,
+                              error_code);
 
       std::this_thread::sleep_for(std::chrono::milliseconds(500));
 

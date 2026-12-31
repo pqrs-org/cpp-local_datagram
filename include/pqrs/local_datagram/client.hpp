@@ -70,7 +70,8 @@ public:
     if (!dispatcher) {
       return std::unexpected(make_error::dispatcher_unavailable);
     }
-    auto result = std::unique_ptr<client>(new client(dispatcher, std::move(parameters)));
+    auto result = std::unique_ptr<client>(new client(dispatcher,
+                                                     std::move(parameters)));
     if (!result->attached() || !result->enqueue_to_dispatcher([state = result.get()] {
           state->connect();
         })) {
@@ -112,9 +113,11 @@ private:
                   .bind_failed = [connect_failed_handler](auto&& error_code) {
                     connect_failed_handler(error_code);
                   },
-                  .received = [this](auto&& buffer, auto&& sender_endpoint) {
+                  .received = [this](auto&& buffer,
+                                     auto&& sender_endpoint) {
                     enqueue_to_dispatcher([this, buffer, sender_endpoint] {
-                      notify<&handlers::received>(buffer, sender_endpoint);
+                      notify<&handlers::received>(buffer,
+                                                  sender_endpoint);
                     });
                   },
                   .closed = [this] {

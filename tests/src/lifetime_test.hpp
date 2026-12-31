@@ -24,7 +24,8 @@ void run_lifetime_test() {
     auto source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
     auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(source);
     dispatcher->terminate();
-    for (bool expired : {false, true}) {
+    for (bool expired : {false,
+                         true}) {
       if (expired) { dispatcher.reset(); }
       auto capture = std::make_shared<int>(42);
       std::weak_ptr<int> weak = capture;
@@ -83,7 +84,8 @@ void run_lifetime_test() {
   };
 
   "destruction waits for running handlers and native socket cleanup"_test = [] {
-    for (bool is_server : {false, true}) {
+    for (bool is_server : {false,
+                           true}) {
       auto source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
       auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(source);
       std::promise<void> entered, release, destroying;

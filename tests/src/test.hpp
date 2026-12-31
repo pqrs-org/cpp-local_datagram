@@ -83,7 +83,8 @@ public:
 
                 closed_ = true;
               },
-              .received = [this](auto&& buffer, auto&& sender_endpoint) {
+              .received = [this](auto&& buffer,
+                                 auto&& sender_endpoint) {
                 using namespace boost::ut;
 
                 std::cout << "server received size:" << buffer->size() << std::endl;
@@ -98,7 +99,8 @@ public:
 
                 // echo
                 if (pqrs::local_datagram::non_empty_filesystem_endpoint_path(*sender_endpoint)) {
-                  server_->async_send(*buffer, sender_endpoint);
+                  server_->async_send(*buffer,
+                                      sender_endpoint);
                 }
               },
               .next_heartbeat_deadline_exceeded = [this](auto&& sender_endpoint) {
@@ -190,7 +192,8 @@ public:
               .closed = [this] {
                 closed_ = true;
               },
-              .received = [this](auto&& buffer, auto&& sender_endpoint) {
+              .received = [this](auto&& buffer,
+                                 auto&& sender_endpoint) {
                 received_count_ += buffer->size();
               },
           },

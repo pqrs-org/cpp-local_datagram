@@ -31,7 +31,8 @@ public:
               handlers callbacks = {})
       : base_impl(weak_dispatcher,
                   base_impl::mode::client,
-                  send_entries, std::move(callbacks)),
+                  send_entries,
+                  std::move(callbacks)),
         client_socket_check_client_send_entries_(std::make_shared<std::deque<not_null_shared_ptr_t<impl::send_entry>>>()),
         server_check_timer_(*this),
         client_socket_check_timer_(*this) {
@@ -69,7 +70,8 @@ public:
 
       if (client_socket_file_path) {
         std::error_code error_code;
-        std::filesystem::remove(*client_socket_file_path, error_code);
+        std::filesystem::remove(*client_socket_file_path,
+                                error_code);
       }
 
       // Open

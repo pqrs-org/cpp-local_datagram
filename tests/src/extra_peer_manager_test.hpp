@@ -12,23 +12,31 @@ void run_extra_peer_manager_test() {
 
     size_t expected_remaining_verified_peer_count = 0;
     std::shared_ptr<pqrs::local_datagram::extra::peer_manager> peer_manager = std::make_shared<pqrs::local_datagram::extra::peer_manager>(
-        dispatcher, test_constants::server_buffer_size, [](auto&& peer_pid, auto&& peer_socket_file_path) {
+        dispatcher,
+        test_constants::server_buffer_size, [](auto&& peer_pid,
+                                               auto&& peer_socket_file_path) {
           expect(test_constants::client_socket_file_path == peer_socket_file_path);
 
           // verified
           return true;
         },
         pqrs::local_datagram::extra::peer_manager::handlers{
-            .peer_closed = [&expected_remaining_verified_peer_count](auto&& peer_socket_file_path, auto&& remaining_verified_peer_count) {
+            .peer_closed = [&expected_remaining_verified_peer_count](auto&& peer_socket_file_path,
+                                                                     auto&& remaining_verified_peer_count) {
               expect(expected_remaining_verified_peer_count == remaining_verified_peer_count);
             },
         });
 
     expect(!peer_manager->find_shared_secret(test_constants::client_socket_file_path));
 
-    const auto shared_secret = std::vector<uint8_t>({1, 2, 3, 4});
-    peer_manager->insert_shared_secret(test_constants::client_socket_file_path, shared_secret);
-    expect(peer_manager->verify_shared_secret(test_constants::client_socket_file_path, shared_secret));
+    const auto shared_secret = std::vector<uint8_t>({1,
+                                                     2,
+                                                     3,
+                                                     4});
+    peer_manager->insert_shared_secret(test_constants::client_socket_file_path,
+                                       shared_secret);
+    expect(peer_manager->verify_shared_secret(test_constants::client_socket_file_path,
+                                              shared_secret));
 
     {
       auto found_shared_secret = peer_manager->find_shared_secret(test_constants::client_socket_file_path);
@@ -52,7 +60,8 @@ void run_extra_peer_manager_test() {
             .bound = [wait] {
               wait->notify();
             },
-            .received = [peer_manager](auto&& buffer, auto&& sender_endpoint) {
+            .received = [peer_manager](auto&& buffer,
+                                       auto&& sender_endpoint) {
               peer_manager->async_send(sender_endpoint->path(),
                                        {42});
             },
@@ -85,7 +94,8 @@ void run_extra_peer_manager_test() {
               .connected = [connected_wait](auto&& peer_pid) {
                 connected_wait->notify();
               },
-              .received = [received_wait, &received_count](auto&& buffer, auto&& sender_endpoint) {
+              .received = [received_wait, &received_count](auto&& buffer,
+                                                           auto&& sender_endpoint) {
                 expect(1 == buffer->size());
                 expect(42 == (*buffer)[0]);
 

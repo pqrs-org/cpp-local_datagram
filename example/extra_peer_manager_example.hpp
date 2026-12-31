@@ -18,10 +18,14 @@ enum class payload_type {
 NLOHMANN_JSON_SERIALIZE_ENUM(
     payload_type,
     {
-        {payload_type::handshake, "handshake"},
-        {payload_type::shared_secret, "shared_secret"},
-        {payload_type::message, "message"},
-        {payload_type::message_response, "message_response"},
+        {payload_type::handshake,
+         "handshake"},
+        {payload_type::shared_secret,
+         "shared_secret"},
+        {payload_type::message,
+         "message"},
+        {payload_type::message_response,
+         "message_response"},
     });
 
 void run(std::shared_ptr<pqrs::dispatcher::dispatcher> dispatcher) {
@@ -56,9 +60,11 @@ void run(std::shared_ptr<pqrs::dispatcher::dispatcher> dispatcher) {
           .bound = [wait] {
             wait->notify();
           },
-          .received = [peer_manager](auto&& buffer, auto&& sender_endpoint) {
+          .received = [peer_manager](auto&& buffer,
+                                     auto&& sender_endpoint) {
             try {
-              std::string json_string(std::begin(*buffer), std::end(*buffer));
+              std::string json_string(std::begin(*buffer),
+                                      std::end(*buffer));
               auto json = nlohmann::json::parse(json_string);
 
               std::cout << "server received:" << json << std::endl;
@@ -66,14 +72,17 @@ void run(std::shared_ptr<pqrs::dispatcher::dispatcher> dispatcher) {
               switch (json["type"].get<payload_type>()) {
                 case payload_type::handshake: {
                   std::vector<uint8_t> secret(32);
-                  arc4random_buf(secret.data(), secret.size());
+                  arc4random_buf(secret.data(),
+                                 secret.size());
 
                   peer_manager->insert_shared_secret(sender_endpoint->path(),
                                                      secret);
 
                   nlohmann::json payload({
-                      {"type", payload_type::shared_secret},
-                      {"secret", secret},
+                      {"type",
+                       payload_type::shared_secret},
+                      {"secret",
+                       secret},
                   });
                   auto s = payload.dump();
                   peer_manager->async_send(sender_endpoint->path(),
@@ -92,8 +101,10 @@ void run(std::shared_ptr<pqrs::dispatcher::dispatcher> dispatcher) {
                   }
 
                   nlohmann::json payload({
-                      {"type", payload_type::message_response},
-                      {"message_response", message_response},
+                      {"type",
+                       payload_type::message_response},
+                      {"message_response",
+                       message_response},
                   });
                   auto s = payload.dump();
                   peer_manager->async_send(sender_endpoint->path(),
@@ -135,15 +146,18 @@ void run(std::shared_ptr<pqrs::dispatcher::dispatcher> dispatcher) {
         .handlers = {
             .connected = [&client](auto&& peer_pid) {
               nlohmann::json payload({
-                  {"type", payload_type::handshake},
+                  {"type",
+                   payload_type::handshake},
               });
               auto s = payload.dump();
               client->async_send(std::vector<uint8_t>(std::begin(s),
                                                       std::end(s)));
             },
-            .received = [response_wait, &client](auto&& buffer, auto&& sender_endpoint) {
+            .received = [response_wait, &client](auto&& buffer,
+                                                 auto&& sender_endpoint) {
               try {
-                std::string json_string(std::begin(*buffer), std::end(*buffer));
+                std::string json_string(std::begin(*buffer),
+                                        std::end(*buffer));
                 auto json = nlohmann::json::parse(json_string);
 
                 std::cout << "client received:" << json << std::endl;
@@ -156,9 +170,12 @@ void run(std::shared_ptr<pqrs::dispatcher::dispatcher> dispatcher) {
                     // client_shared_key[0] = ~client_shared_key[0];
 
                     nlohmann::json payload({
-                        {"type", payload_type::message},
-                        {"message", "hello"},
-                        {"secret", client_shared_key},
+                        {"type",
+                         payload_type::message},
+                        {"message",
+                         "hello"},
+                        {"secret",
+                         client_shared_key},
                     });
                     auto s = payload.dump();
                     client->async_send(std::vector<uint8_t>(std::begin(s),

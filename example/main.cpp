@@ -31,8 +31,12 @@ int main() {
   // shutdown can safely wait for callbacks and release the sockets.
   sigset_t signals;
   sigemptyset(&signals);
-  sigaddset(&signals, SIGINT);
-  if (const auto error = pthread_sigmask(SIG_BLOCK, &signals, nullptr); error != 0) {
+  sigaddset(&signals,
+            SIGINT);
+  if (const auto error = pthread_sigmask(SIG_BLOCK,
+                                         &signals,
+                                         nullptr);
+      error != 0) {
     std::cerr << "pthread_sigmask failed: " << std::strerror(error) << std::endl;
     return EXIT_FAILURE;
   }
@@ -65,12 +69,14 @@ int main() {
             .closed = [] {
               std::cout << "server closed" << std::endl;
             },
-            .received = [&server](auto&& buffer, auto&& sender_endpoint) {
+            .received = [&server](auto&& buffer,
+                                  auto&& sender_endpoint) {
               std::cout << "server received size:" << buffer->size() << std::endl;
               output_received_data(buffer);
 
               if (pqrs::local_datagram::non_empty_filesystem_endpoint_path(*sender_endpoint)) {
-                server->async_send(*buffer, sender_endpoint);
+                server->async_send(*buffer,
+                                   sender_endpoint);
               }
             },
             .next_heartbeat_deadline_exceeded = [](auto&& sender_endpoint) {
@@ -102,7 +108,8 @@ int main() {
               std::cout << "peer_pid: " << peer_pid.value_or(-1) << std::endl;
 
               std::string s = "Type control-c to quit.";
-              std::vector<uint8_t> buffer(std::begin(s), std::end(s));
+              std::vector<uint8_t> buffer(std::begin(s),
+                                          std::end(s));
               client->async_send(buffer);
             },
             .connect_failed = [](auto&& error_code) {
@@ -114,7 +121,8 @@ int main() {
             .error_occurred = [](auto&& error_code) {
               std::cout << "client error_occurred:" << error_code.message() << std::endl;
             },
-            .received = [](auto&& buffer, auto&& sender_endpoint) {
+            .received = [](auto&& buffer,
+                           auto&& sender_endpoint) {
               std::cout << "client received size:" << buffer->size() << std::endl;
               output_received_data(buffer);
             },
@@ -137,12 +145,14 @@ int main() {
     client->async_send(buffer);
   }
   {
-    std::vector<uint8_t> buffer(30 * 1024, '3');
+    std::vector<uint8_t> buffer(30 * 1024,
+                                '3');
     client->async_send(buffer);
   }
   {
     // This message is failed since client_buffer_size > server_buffer_size.
-    std::vector<uint8_t> buffer(client_buffer_size, '4');
+    std::vector<uint8_t> buffer(client_buffer_size,
+                                '4');
     client->async_send(buffer, [] {
       std::cout << "processed `4`" << std::endl;
     });
@@ -151,7 +161,8 @@ int main() {
   // ============================================================
 
   int received_signal = 0;
-  const auto wait_error = sigwait(&signals, &received_signal);
+  const auto wait_error = sigwait(&signals,
+                                  &received_signal);
   if (wait_error != 0) {
     std::cerr << "sigwait failed: " << std::strerror(wait_error) << std::endl;
   }

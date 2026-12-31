@@ -120,7 +120,8 @@ void run_next_heartbeat_deadline_test() {
               .buffer_size = test_constants::server_buffer_size,
           },
           .handlers = {
-              .received = [&client_in_server, &dispatcher](auto&& buffer, auto&& sender_endpoint) {
+              .received = [&client_in_server, &dispatcher](auto&& buffer,
+                                                           auto&& sender_endpoint) {
                 if (pqrs::local_datagram::non_empty_filesystem_endpoint_path(*sender_endpoint)) {
                   client_in_server = pqrs::local_datagram::client::make({
                                                                             .dispatcher = dispatcher,

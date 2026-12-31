@@ -27,9 +27,15 @@ public:
   // One handler group, installed before any asynchronous work. Handlers
   // run on the dispatcher and must not throw. Defer destruction until they return.
   struct handlers final {
-    std::function<void(const std::filesystem::path& peer_socket_file_path, const std::string&)> warning;
-    std::function<void(const std::filesystem::path& peer_socket_file_path, const asio::error_code&)> error;
-    std::function<void(const std::filesystem::path& peer_socket_file_path, size_t remaining_verified_peer_count)> peer_closed;
+    std::function<void(const std::filesystem::path& peer_socket_file_path,
+                       const std::string&)>
+        warning;
+    std::function<void(const std::filesystem::path& peer_socket_file_path,
+                       const asio::error_code&)>
+        error;
+    std::function<void(const std::filesystem::path& peer_socket_file_path,
+                       size_t remaining_verified_peer_count)>
+        peer_closed;
   };
 
 private:
@@ -59,7 +65,8 @@ private:
       auto created = client::make({
           .dispatcher = dispatcher,
           .server_socket_file_path = path,
-          .options = {.buffer_size = buffer_size, .server_check_interval = std::chrono::milliseconds(1000)},
+          .options = {.buffer_size = buffer_size,
+                      .server_check_interval = std::chrono::milliseconds(1000)},
           .handlers = std::forward<MakeHandlers>(make_handlers)(std::weak_ptr<entry>(result)),
       });
       if (!created) {
@@ -125,11 +132,15 @@ public:
       size_t buffer_size,
       std::function<bool(std::optional<pid_t> peer_pid,
                          const std::filesystem::path& peer_socket_file_path)>
-          verify_peer = [](auto&&, auto&&) {
+          verify_peer = [](auto&&,
+                           auto&&) {
             return true;
           },
       handlers callbacks = {})
-      : dispatcher_client(weak_dispatcher), callbacks_(std::make_shared<const handlers>(std::move(callbacks))), buffer_size_(buffer_size), verify_peer_(std::move(verify_peer)) {
+      : dispatcher_client(weak_dispatcher),
+        callbacks_(std::make_shared<const handlers>(std::move(callbacks))),
+        buffer_size_(buffer_size),
+        verify_peer_(std::move(verify_peer)) {
     dispatcher_client_constructor_exception_guard_.initialize();
   }
 
@@ -144,12 +155,15 @@ public:
     enqueue_to_dispatcher([this, peer_socket_file_path, v] {
       auto it = entries_.find(peer_socket_file_path);
       if (it == entries_.end()) {
-        auto value = entry::make(weak_dispatcher_, peer_socket_file_path, buffer_size_,
+        auto value = entry::make(weak_dispatcher_,
+                                 peer_socket_file_path,
+                                 buffer_size_,
                                  [this, peer_socket_file_path](std::weak_ptr<entry> weak_entry) {
                                    return client::handlers{
                                        .warning_reported = [this, peer_socket_file_path](auto&& message) {
                                          enqueue_to_dispatcher([this, peer_socket_file_path, message] {
-                                           notify<&handlers::warning>(peer_socket_file_path, message);
+                                           notify<&handlers::warning>(peer_socket_file_path,
+                                                                      message);
                                          });
                                        },
                                        .connected = [this, peer_socket_file_path, weak_entry](auto&& peer_pid) {
@@ -167,7 +181,8 @@ public:
                                                  it != entries_.end() && it->second.get() == e) {
                                                entries_.erase(it);
                                                erase_shared_secret(peer_socket_file_path);
-                                               notify<&handlers::error>(peer_socket_file_path, error_code);
+                                               notify<&handlers::error>(peer_socket_file_path,
+                                                                        error_code);
                                              }
                                            }
                                          });
@@ -182,23 +197,28 @@ public:
                                                auto remaining_verified_peer_count = std::ranges::count_if(entries_, [](const auto& pair) {
                                                  return pair.second->get_verified();
                                                });
-                                               notify<&handlers::peer_closed>(peer_socket_file_path, remaining_verified_peer_count);
+                                               notify<&handlers::peer_closed>(peer_socket_file_path,
+                                                                              remaining_verified_peer_count);
                                              }
                                            }
                                          });
                                        },
                                        .error_occurred = [this, peer_socket_file_path](auto&& error_code) {
                                          enqueue_to_dispatcher([this, peer_socket_file_path, error_code] {
-                                           notify<&handlers::error>(peer_socket_file_path, error_code);
+                                           notify<&handlers::error>(peer_socket_file_path,
+                                                                    error_code);
                                          });
                                        },
                                    };
                                  });
         if (!value) {
-          notify<&handlers::error>(peer_socket_file_path, asio::error::operation_aborted);
+          notify<&handlers::error>(peer_socket_file_path,
+                                   asio::error::operation_aborted);
           return;
         }
-        it = entries_.emplace(peer_socket_file_path, std::move(value)).first;
+        it = entries_.emplace(peer_socket_file_path,
+                              std::move(value))
+                 .first;
       }
 
       it->second->async_send(v);
@@ -220,7 +240,8 @@ public:
         it == std::end(shared_secrets_)) {
       return false;
     } else {
-      return constant_time_equal(it->second, shared_secret);
+      return constant_time_equal(it->second,
+                                 shared_secret);
     }
   }
 
